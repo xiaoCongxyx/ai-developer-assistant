@@ -7,9 +7,8 @@ from app.services.document_chunk import (
 
 from app.services.embedding import EmbeddingService
 from app.services.vector_store import VectorStoreService
+from app.core.config import settings
 
-
-COLLECTION_NAME = "document_chunks"
 
 class RetrievalService:
     """
@@ -62,7 +61,7 @@ class RetrievalService:
 
         # 2. 向量搜索 Qdrant Vector Search
         vector_results = await self.vector_store_service.search(
-            collection_name=COLLECTION_NAME,
+            collection_name=settings.QDRANT_COLLECTION_NAME,
             query_vector=query_vector,
             limit=limit,
             knowledge_base_id=knowledge_base_id

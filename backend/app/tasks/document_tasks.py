@@ -2,12 +2,14 @@ import logging
 from typing import Optional
 
 from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from app.core.database import SessionLocal
-from app.services.document import get_document, start_document_processing
+from app.services.document import get_document, mark_document_failed, start_document_processing
 from app.models.document import Document
 from app.services.document_processor import process_document
 from app.dependencies.indexer import get_document_indexer
+from app.core.config import settings
 from app.constants.document import DocumentStatus
 
 logger = logging.getLogger(__name__)
@@ -24,7 +26,7 @@ def _get_document_safe(
     """
     # 临时用基础查询拿到 kb_id
     basic_doc = db.scalar(
-        db.query(Document).where(Document.id == document_id)
+        select(Document).where(Document.id == document_id)
     )
     if basic_doc is None:
         return None
@@ -73,7 +75,14 @@ async def process_document_task(document_id: int) -> None:
             # 3. 获取索引器（与 API 端单例完全一致）
             document_indexer = get_document_indexer()
 
+            # Retry / Reprocess 前先清理旧向量，
+            # 避免同一个 Document 在 Qdrant 中产生重复向量。
+            await document_indexer.vector_store_service.delete_document_vectors(collection_name=settings.QDRANT_COLLECTION_NAME, document_id=document.id)
+            
             # 4. 执行完整处理流水线
+            # Task 只负责任务编排，
+            # 不应该把解析、分块、Embedding、向量入库
+            # 等业务逻辑全部塞进这里。
             await process_document(db=db, document=document, document_indexer=document_indexer)
 
             logger.info(
@@ -87,20 +96,18 @@ async def process_document_task(document_id: int) -> None:
                 document_id,
             )
 
-            # ✅ 状态回滚：processing → failed，避免卡死
-            if document:
+            # Task 层可能在 process_document() 之前就发生异常，
+            # process_document() 内部已经负责自己的业务异常。
+            # Task 层这里只负责兜底处理 process_document() 之外的异常。
+            # 例如 Indexer 初始化、Qdrant 连接等异常。
+            #
+            # 此时 document 可能已经是 PROCESSING，
+            # 必须避免文档永久卡在 PROCESSING。
+            if document is not None and document.status == DocumentStatus.PROCESSING.value:
                 try:
-                    document.status = DocumentStatus.FAILED.value
-                    document.error_message = str(e)[:200]  # 截断防超长
-                    db.commit()
-                    logger.info(
-                        "已重置为失败状态：document_id=%s",
+                    mark_document_failed(db=db, document=document, error_message=str(e))
+                except Exception:
+                    logger.exception(
+                        "更新文档失败状态失败：document_id=%s",
                         document_id,
                     )
-                except Exception as commit_err:
-                    logger.error(
-                        "更新失败状态也出错：document_id=%s, %s",
-                        document_id,
-                        str(commit_err),
-                    )
-                    db.rollback()

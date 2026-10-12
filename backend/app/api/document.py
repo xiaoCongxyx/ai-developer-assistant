@@ -25,9 +25,10 @@ from app.core.file import (
 )
 
 from app.services.file_storage import get_storage_path, save_upload_file
-from app.services.document_indexer import COLLECTION_NAME, DocumentIndexer
+from app.services.document_indexer import DocumentIndexer
 from app.tasks.document_tasks import process_document_task
 from app.dependencies.indexer import get_document_indexer
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +194,7 @@ async def delete_document_api(
             db=db,
             document=document,
             vector_store_service=indexer.vector_store_service,
-            collection_name=COLLECTION_NAME
+            collection_name=settings.QDRANT_COLLECTION_NAME
         )
 
     except ValueError as exc:
@@ -255,7 +256,7 @@ async def batch_delete_documents_api(
             db=db, 
             documents=documents, 
             vector_store_service=indexer.vector_store_service, 
-            collection_name=COLLECTION_NAME
+            collection_name=settings.QDRANT_COLLECTION_NAME
         )
     except ValueError as error:
         raise HTTPException(

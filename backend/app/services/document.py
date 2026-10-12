@@ -290,6 +290,33 @@ async def batch_delete_document(
 
         raise
 
+
+def mark_document_failed(db: Session, document: Document, error_message: str) -> Document:
+    """
+    将正在处理的文档标记为失败。
+
+    只有 PROCESSING → FAILED 才允许执行。
+    状态转换统一经过 DocumentStatusTransition。
+    """
+    
+    if document.id <= 0:
+        raise ValueError("Document ID 必须是正整数")
+    current_status = DocumentStatus(document.status)
+    new_status = DocumentStatusTransition.transition(current=current_status, target=DocumentStatus.FAILED)
+
+    document.status = new_status.value
+    document.error_message = error_message[:200]
+
+    db.commit()
+    db.refresh(document)
+
+    logger.info(
+        "文档处理失败状态已更新：document_id=%s",
+        document.id,
+    )
+
+    return document
+
 def start_document_processing(db: Session, document_id: int) -> Document | None:
     """
     将 pending 文档原子地转换为 processing。

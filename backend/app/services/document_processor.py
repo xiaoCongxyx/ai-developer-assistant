@@ -1,13 +1,6 @@
 from pathlib import Path
 
 from sqlalchemy.orm import Session
-
-from app.core.document_status import (
-    DOCUMENT_STATUS_PENDING,
-    DOCUMENT_STATUS_COMPLETED,
-    DOCUMENT_STATUS_FAILED,
-    DOCUMENT_STATUS_PROCESSING,
-)
 from app.models.document import Document
 from app.services.document_content import (
     create_document_content,
@@ -22,13 +15,14 @@ from app.services.file_storage import get_storage_path
 from app.services.document_chunk_processor import (
     process_document_chunks
 )
-from app.services.document_indexer import COLLECTION_NAME, DocumentIndexer
+from app.services.document_indexer import DocumentIndexer
 from app.services.document import document_exists
 
 import logging
 
 from app.constants.document import DocumentStatus
 from app.services.document_status import DocumentStatusTransition
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +140,7 @@ async def process_document(
         # 清理旧向量（document_tasks 已确保是 pending 才进来，completed 表示重试）
         if document.status == DocumentStatus.COMPLETED.value:
             await document_indexer.vector_store_service.delete_document_vectors(
-                collection_name=COLLECTION_NAME,
+                collection_name=settings.QDRANT_COLLECTION_NAME,
                 document_id=document.id,
             )
 

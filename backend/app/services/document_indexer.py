@@ -3,9 +3,9 @@ from app.services.vector_store import VectorStoreService
 
 import logging
 
-logger = logging.getLogger(__name__)
+from app.core.config import settings
 
-COLLECTION_NAME = "document_chunks"
+logger = logging.getLogger(__name__)
 
 class DocumentIndexer:
     """
@@ -75,6 +75,6 @@ class DocumentIndexer:
             )
 
         await self.vector_store_service.store_embeddings(
-          collection_name=COLLECTION_NAME,
+          collection_name=settings.QDRANT_COLLECTION_NAME,
           points=points
         )
