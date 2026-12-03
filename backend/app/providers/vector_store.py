@@ -37,14 +37,21 @@ class VectorStore(ABC):
         collection_name: str,
         query_vector: list[float],
         limit: int=5,
-        knowledge_base_id: int | None = None
+        knowledge_base_id: int | None = None,
+        score_threshold: float | None = None
     ) -> list[dict]:
         """
         根据向量进行相似度搜索。
 
-        query_vector: 问题转向量
-        limit: 返回最相似前 N 条
-        返回: 【文档+相似度分数】列表
+        参数：
+            collection_name: 向量集合名称
+            query_vector: 用户问题转换后的向量
+            limit: 最多返回的结果数量
+            knowledge_base_id: 限定检索的知识库
+            score_threshold: 最低相似度分数，None 表示不启用阈值
+
+        返回：
+            文档片段及其相似度分数列表
         """
         raise NotImplementedError
 

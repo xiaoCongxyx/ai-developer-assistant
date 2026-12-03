@@ -2,6 +2,7 @@ from qdrant_client import AsyncQdrantClient
 from qdrant_client import models
 from qdrant_client.models import Distance, FieldCondition, Filter, MatchValue, PointStruct, VectorParams
 import logging
+import math
 
 
 from app.providers.vector_store import VectorStore
@@ -116,12 +117,21 @@ class QdrantVectorStore(VectorStore):
       collection_name: str, 
       query_vector: list[float], 
       limit: int = 5,
-      knowledge_base_id: int | None = None
+      knowledge_base_id: int | None = None,
+      score_threshold: float | None = None,
     ) -> list[dict]:
         """
         相似度检索，返回 Top-limit 最相关结果。
-        :param min_score: 最低相似度阈值，过滤低分结果
-        返回格式：[{"id": "...", "score": 相似度, document_id, content...}]
+
+        参数：
+            collection_name: 向量集合名称
+            query_vector: 用户问题的向量
+            limit: 最多返回的结果数量
+            knowledge_base_id: 限定检索的知识库
+            score_threshold: 最低相似度分数，None 表示不启用阈值
+
+        返回：
+            包含 ID、相似度分数和 Payload 的结果列表
         """
 
         if not collection_name.strip():
@@ -130,6 +140,13 @@ class QdrantVectorStore(VectorStore):
             raise ValueError("查询向量不能为空")
         if limit <= 0:
             raise ValueError("limit 必须大于 0")
+        # score_threshold=None 表示不启用分数阈值过滤。
+        # math.isfinite() 用于排除 NaN 和正负无穷等非法数值。
+        if (
+            score_threshold is not None
+            and not math.isfinite(score_threshold)
+        ):
+            raise ValueError("score_threshold 必须是有限数值")
 
         try:
             query_filter = None
@@ -151,6 +168,7 @@ class QdrantVectorStore(VectorStore):
                 query=query_vector,
                 query_filter=query_filter,
                 limit=limit,
+                score_threshold=score_threshold,
                 with_payload=True
             )
 

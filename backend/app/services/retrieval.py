@@ -9,6 +9,8 @@ from app.services.embedding import EmbeddingService
 from app.services.vector_store import VectorStoreService
 from app.core.config import settings
 
+import math
+
 
 class RetrievalService:
     """
@@ -33,7 +35,13 @@ class RetrievalService:
         self.embedding_service = embedding_service
         self.vector_store_service = vector_store_service
 
-    async def search(self, db: Session, query: str, limit: int = 5, knowledge_base_id: int | None = None) -> list[RetrievedChunk]:
+    async def search(
+        self, db: Session, 
+        query: str, 
+        limit: int = 5, 
+        knowledge_base_id: int | None = None, 
+        score_threshold: float | None = None
+    ) -> list[RetrievedChunk]:
         """
         检索相关文档片段
         
@@ -51,6 +59,17 @@ class RetrievalService:
         if not query:
             return []
 
+        # limit 控制最多召回多少个 Chunk。
+        # score_threshold 控制召回结果必须达到的最低分数。
+        if limit <= 0:
+            raise ValueError("limit 必须大于 0")
+
+        if (
+            score_threshold is not None
+            and not math.isfinite(score_threshold)
+        ):
+            raise ValueError("score_threshold 必须是有限数值")
+
         # 1. Query 也必须经过 Embedding
         embeddings = await self.embedding_service.embed_texts([query])
 
@@ -64,7 +83,8 @@ class RetrievalService:
             collection_name=settings.QDRANT_COLLECTION_NAME,
             query_vector=query_vector,
             limit=limit,
-            knowledge_base_id=knowledge_base_id
+            knowledge_base_id=knowledge_base_id,
+            score_threshold=score_threshold
         )
 
         if not vector_results:
