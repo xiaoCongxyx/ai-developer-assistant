@@ -66,15 +66,25 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
             if (refMatch && refMatch[1]) {
               try {
-                const references = JSON.parse(refMatch[1])
+                const rawReferences = JSON.parse(refMatch[1])
+
+                console.log('原始引用数量:', rawReferences.length, rawReferences)
+
+                // 按 chunk_id 去重
+                const uniqueReferences = rawReferences.filter(
+                  (ref: any) => ref.knowledge_base_name != null,
+                )
+
+                console.log('去重后数量:', uniqueReferences.length)
+
                 // 把引用存到当前正在生成的消息上
                 const conversation = chatStore.currentConversation
                 const message = conversation?.messages.find(
                   (v) => v.id === chatStore.streamingMessageId,
                 )
 
-                if (message) {
-                  message.references = references
+                if (message && !message.references) {
+                  message.references = uniqueReferences
                 }
               } catch (e) {
                 console.error('解析引用失败', e)

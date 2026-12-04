@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Message } from '@/types/chat'
 import md from '@/utils/markdown'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 const msgProps = defineProps<{
   message: Message
@@ -14,6 +14,12 @@ const emit = defineEmits<{
 const htmlContent = computed(() => {
   return md.render(msgProps.message.content)
 })
+
+const expandedRef = ref<number | null>(null)
+
+const toggleRef = (chunkId: number) => {
+  expandedRef.value = expandedRef.value === chunkId ? null : chunkId
+}
 
 // 复制消息
 const copyMessage = async () => {
@@ -44,12 +50,23 @@ const isUser = computed(() => msgProps.message.role === 'user')
       <!-- 引用来源 -->
       <div v-if="message.references && message.references.length > 0" class="references">
         <div class="references-title">参考来源</div>
-        <div v-for="(ref, index) in message.references" :key="ref.chunk_id" class="reference-item">
-          <span class="ref-index">[{{ index + 1 }}]</span>
-          <span class="ref-name">{{ ref.document_name }}</span>
-          <span class="ref-meta">
-            片段 {{ ref.chunk_index }} · 相似度 {{ (ref.score * 100).toFixed(1) }}%
-          </span>
+        <div
+          v-for="(ref, index) in message.references"
+          :key="ref.chunk_id"
+          class="reference-item"
+          @click="toggleRef(ref.chunk_id)"
+        >
+          <div class="reference-header">
+            <span class="ref-index">[{{ index + 1 }}]</span>
+            <span class="ref-name">{{ ref.document_name }}</span>
+            <span class="ref-meta">
+              片段 {{ ref.chunk_index }} · 相似度 {{ (ref.score * 100).toFixed(1) }}%
+            </span>
+          </div>
+          <!-- 展开的内容 -->
+          <div v-if="expandedRef === Number(ref.chunk_id)" class="reference-content">
+            {{ ref.content }}
+          </div>
         </div>
       </div>
 
@@ -105,10 +122,24 @@ const isUser = computed(() => msgProps.message.role === 'user')
 }
 
 .reference-item {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 4px;
+  cursor: pointer;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.reference-item:last-child {
+  border-bottom: none;
+}
+
+.reference-content {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--el-bg-color);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+  white-space: pre-wrap;
 }
 
 .ref-index {

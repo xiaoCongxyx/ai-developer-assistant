@@ -124,6 +124,7 @@ class ChatService:
                 "knowledge_base_name": c.knowledge_base_name,
                 "chunk_index": c.chunk_index,
                 "score": c.score,
+                "content": c.content,
             }
             for c in retrieval_chunks
         ]

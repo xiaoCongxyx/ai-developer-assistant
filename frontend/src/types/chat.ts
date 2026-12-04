@@ -10,6 +10,8 @@ export interface Reference {
   chunk_index: number
 
   score: number
+
+  content?: string
 }
 export interface Message {
   id: string
