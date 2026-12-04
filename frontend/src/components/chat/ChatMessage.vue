@@ -41,6 +41,18 @@ const isUser = computed(() => msgProps.message.role === 'user')
         <div v-else v-html="htmlContent"></div>
       </div>
 
+      <!-- 引用来源 -->
+      <div v-if="message.references && message.references.length > 0" class="references">
+        <div class="references-title">参考来源</div>
+        <div v-for="(ref, index) in message.references" :key="ref.chunk_id" class="reference-item">
+          <span class="ref-index">[{{ index + 1 }}]</span>
+          <span class="ref-name">{{ ref.document_name }}</span>
+          <span class="ref-meta">
+            片段 {{ ref.chunk_index }} · 相似度 {{ (ref.score * 100).toFixed(1) }}%
+          </span>
+        </div>
+      </div>
+
       <!-- AI 消息操作区 -->
       <div
         v-if="
@@ -76,6 +88,42 @@ const isUser = computed(() => msgProps.message.role === 'user')
   max-width: 72%;
   display: flex;
   flex-direction: column;
+}
+
+.references {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.references-title {
+  font-weight: 500;
+  margin-bottom: 6px;
+  color: var(--el-text-color-regular);
+}
+
+.reference-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.ref-index {
+  color: var(--el-color-primary);
+  font-weight: 500;
+}
+
+.ref-name {
+  flex: 1;
+  color: var(--el-text-color-primary);
+}
+
+.ref-meta {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
 /* 消息气泡 */

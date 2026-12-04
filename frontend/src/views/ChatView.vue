@@ -45,14 +45,56 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
           content: v.content,
         })) ?? []
     console.log(history, '=============')
+
     // 流式请求返回结果
+    let buffer = ''
+    let referencesParsed = false
+
     await streamChatMessage(
       { message: content, history },
       (chunk) => {
-        chatStore.appendStreamingMessage(chunk)
+        buffer += chunk
+
+        // 还没解析引用时，尝试查找标记
+        if (!referencesParsed) {
+          const refEnd = buffer.indexOf('[ANSWER]')
+
+          if (refEnd !== -1) {
+            // 提取引用部分
+            const refPart = buffer.slice(0, refEnd)
+            const refMatch = refPart.match(/\[REFERENCES\](.+)/)
+
+            if (refMatch && refMatch[1]) {
+              try {
+                const references = JSON.parse(refMatch[1])
+                // 把引用存到当前正在生成的消息上
+                const conversation = chatStore.currentConversation
+                const message = conversation?.messages.find(
+                  (v) => v.id === chatStore.streamingMessageId,
+                )
+
+                if (message) {
+                  message.references = references
+                }
+              } catch (e) {
+                console.error('解析引用失败', e)
+              }
+            }
+            // 引用之后的内容才是回答
+            buffer = buffer.slice(refEnd + '[ANSWER]'.length)
+            referencesParsed = true
+          }
+        }
+
+        // 引用解析完成后，正常追加回答内容
+        if (referencesParsed && buffer.trim()) {
+          chatStore.appendStreamingMessage(buffer)
+          buffer = ''
+        }
       },
       abortController.signal,
     )
+
     // 完成流式请求后要设置loading状态
     chatStore.finishStreamingMessage()
   } catch (error) {

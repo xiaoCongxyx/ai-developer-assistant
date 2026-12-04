@@ -1,5 +1,16 @@
 export type MessageRole = 'user' | 'assistant'
 
+export interface Reference {
+  chunk_id: string
+
+  document_name: string
+
+  knowledge_base_name: string
+
+  chunk_index: number
+
+  score: number
+}
 export interface Message {
   id: string
 
@@ -12,6 +23,8 @@ export interface Message {
   loading?: boolean
 
   isWelcome?: boolean
+
+  references?: Reference[]
 }
 
 export interface Conversation {
