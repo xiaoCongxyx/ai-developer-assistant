@@ -7,6 +7,9 @@ from app.services.context_builder import ContextBuilder
 from app.services.prompt_builder import PromptBuilder
 from app.services.retrieval import RetrievalService
 from app.services.prompt import get_default_prompt
+from app.providers.llm import chat_with_tools
+from app.services.tools import tool_registry
+from app.core.config import settings
 
 class ChatService:
     """
@@ -78,11 +81,52 @@ class ChatService:
             rag_context=rag_context
         )
 
-        # 第四步：将已经构建好的 messages
-        # 交给 LLM Provider。
-        content = await chat(messages)
-        # 把检索结果作为引用一起返回
+        # 第四步：支持工具调用的 LLM 调用
+        tools = tool_registry.list_tools()
+        print("=== 传给 LLM 的工具 ===")
+        print(tools)
+        print("=== 当前模型 ===")
+        print(settings.llm_model)
+
+        result = await chat_with_tools(messages, tools=tools if tools else None)
+
+        if result["tool_calls"]:
+            tool_call = result["tool_calls"][0]
+            tool_name = tool_call.function.name
+            tool = tool_registry.get(tool_name)
+
+            if tool:
+                # 执行工具（当前工具暂无参数）
+                tool_result = tool.func()
+                
+                # 把工具调用和结果加入消息列表
+                messages.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [tool_call],
+                })
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": str(tool_result),
+                })
+
+                # 第二次调用生成最终回答
+                final_result = await chat_with_tools(messages)
+                content = final_result["content"] or ""
+            else:
+                content = result["content"] or ""
+        else:
+            content = result["content"] or ""
+        
         return content, retrieval_chunks
+
+
+        # # 第四步：将已经构建好的 messages
+        # # 交给 LLM Provider。
+        # content = await chat(messages)
+        # # 把检索结果作为引用一起返回
+        # return content, retrieval_chunks
 
     async def chat_stream(
         self,

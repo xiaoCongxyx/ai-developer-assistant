@@ -89,3 +89,45 @@ async def chat_stream(messages: list[dict[str, str]]):
             await stream.close()
         except Exception:
             pass
+
+async def chat_with_tools(
+    messages: list[dict],
+    tools: list[dict] | None = None,
+) -> dict:
+    """
+    支持工具调用的聊天接口。
+    
+    返回：
+        {
+            "content": str | None,          # 文本回答
+            "tool_calls": list | None,      # 工具调用请求
+        }
+    """
+
+    # 基础参数
+    kwargs = {
+        "model": settings.llm_model,
+        "messages": messages,
+    }
+
+    # 如果有工具，则添加工具参数
+    if tools:
+        kwargs["tools"] = tools
+        # 自动选择最佳工具
+        kwargs["tool_choice"] = "auto"
+
+    print("=== 发送给 LLM 的参数 ===")
+    print("tools:", kwargs.get("tools"))
+    print("messages 数量:", len(messages))
+
+    # 创建聊天完成请求
+    response = await client.chat.completions.create(**kwargs)
+    # 获取响应消息
+    messages = response.choices[0].message
+
+    # 返回结果
+    return {
+        # 文本回答
+        "content": messages.content,
+        "tool_calls": messages.tool_calls,
+    }
