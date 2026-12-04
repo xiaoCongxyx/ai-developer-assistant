@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from app.schemas.retrieval import RetrievedChunk
+
 class ChatMessage(BaseModel):
     role: Literal['user', 'assistant']
     content: str
@@ -21,3 +23,4 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     success: bool
     content: str
+    references: list[RetrievedChunk] = []    # 新增：引用来源

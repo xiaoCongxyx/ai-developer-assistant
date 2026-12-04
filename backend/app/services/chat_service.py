@@ -42,7 +42,7 @@ class ChatService:
         message: str,
         history: list[ChatMessage],
         knowledge_base_id: int | None = None
-    ) -> str:
+    ) -> tuple[str, list]:
         """完整返回模式：检索→整理→拼词→生成→一次性返回"""
 
         # 第一步：从知识库检索与当前问题相关的 Chunk。
@@ -80,7 +80,9 @@ class ChatService:
 
         # 第四步：将已经构建好的 messages
         # 交给 LLM Provider。
-        return await chat(messages)
+        content = await chat(messages)
+        # 把检索结果作为引用一起返回
+        return content, retrieval_chunks
 
     async def chat_stream(
         self,

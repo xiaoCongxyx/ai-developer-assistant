@@ -58,7 +58,7 @@ async def chat_api(
     """
 
     chat_service = get_chat_service()
-    content = await chat_service.chat(
+    content, references = await chat_service.chat(
         db=db,
         message=request.message,
         history=request.history,
@@ -68,6 +68,7 @@ async def chat_api(
     return ChatResponse(
       success=True,
       content=content,
+      references=references,
     )
 
 @router.post('/chat/stream')
