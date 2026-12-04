@@ -115,5 +115,20 @@ class ChatService:
             rag_context=rag_context
         )
 
+        # 先返回引用信息（JSON 字符串）
+        import json
+        references_data = [
+            {
+                "chunk_id": c.chunk_id,
+                "document_name": c.document_name,
+                "knowledge_base_name": c.knowledge_base_name,
+                "chunk_index": c.chunk_index,
+                "score": c.score,
+            }
+            for c in retrieval_chunks
+        ]
+        yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+    
+        # 再流式返回回答
         async for chunk in chat_stream(messages):
             yield chunk
