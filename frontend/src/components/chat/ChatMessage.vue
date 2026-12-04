@@ -54,7 +54,7 @@ const isUser = computed(() => msgProps.message.role === 'user')
           v-for="(ref, index) in message.references"
           :key="ref.chunk_id"
           class="reference-item"
-          @click="toggleRef(ref.chunk_id)"
+          @click="toggleRef(Number(ref.chunk_id))"
         >
           <div class="reference-header">
             <span class="ref-index">[{{ index + 1 }}]</span>
