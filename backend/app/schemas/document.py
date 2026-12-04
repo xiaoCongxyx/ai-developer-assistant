@@ -18,6 +18,8 @@ class DocumentCreate(BaseModel):
 
     file_size: int = 0
 
+    content_hash: str
+
 class DocumentUpdate(BaseModel):
     # 更新文档时，暂时只允许修改名称。
     #

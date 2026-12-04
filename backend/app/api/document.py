@@ -1,6 +1,8 @@
 import logging
+import hashlib
 from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, UploadFile, File
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -29,6 +31,7 @@ from app.services.document_indexer import DocumentIndexer
 from app.tasks.document_tasks import process_document_task
 from app.dependencies.indexer import get_document_indexer
 from app.core.config import settings
+from app.models.document import Document
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +144,7 @@ def get_document_api(knowledge_base_id: int, document_id: int, db: Session = Dep
     # knowledge_base_id
     # 防止访问其他知识库的数据。
 
-    document = get_document(db, document_id, knowledge_base_id)
+    document = get_document(db, knowledge_base_id, document_id)
 
     if document is None:
         raise HTTPException(
@@ -342,6 +345,34 @@ async def upload_document_api(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         )
+
+    # =========================
+    # 4. 计算 SHA-256 并检查重复
+    # =========================
+
+    try:
+        storage_path = get_storage_path(file_path)
+        file_hash = hashlib.sha256(storage_path.read_bytes()).hexdigest()
+    except Exception:
+        _cleanup_file(file_path)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="文件哈希计算失败",
+        )
+    # 检查同一知识库是否已存在相同文件
+    existing = db.execute(
+        select(Document).where(
+            Document.knowledge_base_id == knowledge_base_id,
+            Document.content_hash == file_hash,
+        )
+    ).scalar_one_or_none()
+
+    if existing:
+        _cleanup_file(file_path)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"该文件已存在于当前知识库（文档ID: {existing.id}）",
+        )
     
     # =========================
     # 4. 创建 Document
@@ -352,7 +383,8 @@ async def upload_document_api(
         name=original_filename, 
         file_type=Path(original_filename).suffix.lower().lstrip("."),
         file_path=file_path,
-        file_size=file_size
+        file_size=file_size,
+        content_hash=file_hash,
     )
 
     try:

@@ -46,6 +46,7 @@ def create_document(db: Session, data: DocumentCreate) -> Document:
         file_type=data.file_type,
         file_path=data.file_path,
         file_size=data.file_size,
+        content_hash=data.content_hash,
     )
 
     db.add(document)

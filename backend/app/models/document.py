@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.prompt import Base
@@ -13,6 +13,14 @@ if TYPE_CHECKING:
 
 class Document(Base):
     __tablename__ = "documents"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "knowledge_base_id",
+            "content_hash",
+            name="uq_document_kb_content_hash",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         Integer,
@@ -28,6 +36,13 @@ class Document(Base):
     knowledge_base_id: Mapped[int] = mapped_column(
         ForeignKey("knowledge_bases.id"),
         nullable=False,
+    )
+
+    content_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,   # 第一阶段允许为空，方便迁移已有数据
+        index=True,
+        comment="文件 SHA-256 哈希，同一知识库内唯一",
     )
 
     contents: Mapped["DocumentContent | None"] = relationship(
