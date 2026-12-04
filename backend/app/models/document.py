@@ -10,6 +10,7 @@ from app.constants.document import DocumentStatus
 if TYPE_CHECKING:
     from app.models.document_content import DocumentContent
     from app.models.document_chunk import DocumentChunk
+    from app.models.knowledge_base import KnowledgeBase
 
 class Document(Base):
     __tablename__ = "documents"
@@ -36,6 +37,11 @@ class Document(Base):
     knowledge_base_id: Mapped[int] = mapped_column(
         ForeignKey("knowledge_bases.id"),
         nullable=False,
+    )
+
+    knowledge_base: Mapped["KnowledgeBase"] = relationship(
+        "KnowledgeBase",
+        back_populates="documents"
     )
 
     content_hash: Mapped[str] = mapped_column(

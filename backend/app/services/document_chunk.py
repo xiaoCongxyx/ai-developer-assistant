@@ -1,7 +1,8 @@
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.document_chunk import DocumentChunk
+from app.models.document import Document
 
 def get_document_chunk(db:Session, document_id: int) -> list[DocumentChunk]:
     """
@@ -31,6 +32,9 @@ def get_document_chunks_by_ids(
 
     chunks = (
         db.query(DocumentChunk)
+        .options(
+            joinedload(DocumentChunk.document).joinedload(Document.knowledge_base),
+        )
         .filter(DocumentChunk.id.in_(chunk_ids))
         .all()
     )

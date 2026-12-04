@@ -11,3 +11,6 @@ class RetrievedChunk(BaseModel):
     chunk_index: int
     content: str
     score: float
+    document_name: str | None = None
+    knowledge_base_id: int | None = None
+    knowledge_base_name: str | None = None

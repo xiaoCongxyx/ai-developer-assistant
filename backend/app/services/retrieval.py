@@ -126,7 +126,10 @@ class RetrievalService:
                     document_id=chunk.document_id,
                     chunk_index=chunk.chunk_index,
                     content=chunk.content,
-                    score=result["score"]
+                    score=result["score"],
+                    document_name=chunk.document.name if chunk.document else None,
+                    knowledge_base_id=chunk.document.knowledge_base_id if chunk.document else None,
+                    knowledge_base_name=chunk.document.knowledge_base.name if chunk.document and chunk.document.knowledge_base else None,
                 )
             )
 
