@@ -132,5 +132,24 @@ class RetrievalService:
                     knowledge_base_name=chunk.document.knowledge_base.name if chunk.document and chunk.document.knowledge_base else None,
                 )
             )
+        
+        # =========================
+        # 文档级去重：同一文档最多保留最高分的 2 个 Chunk
+        # 目的：减少冗余内容，提升检索结果多样性
+        # =========================
+        from collections import defaultdict
 
-        return retrieved_chunks
+        doc_groups = defaultdict(list)
+        for chunk in retrieved_chunks:
+            doc_groups[chunk.document_id].append(chunk)
+        
+        deduped_chunks = []
+        for doc_id, chunks in doc_groups.items():
+            # 按分数降序，取前 2 个
+            top_chunks = sorted(chunks, key=lambda x: x.score, reverse=True)[:2]
+            deduped_chunks.extend(top_chunks)
+
+        # 最终再按分数整体排序
+        deduped_chunks.sort(key=lambda x: x.score, reverse=True)
+
+        return deduped_chunks
