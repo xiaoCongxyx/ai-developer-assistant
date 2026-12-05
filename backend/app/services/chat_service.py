@@ -249,9 +249,29 @@ class ChatService:
                 tool_result = self.context_builder.build(
                     query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
                 ) or "未找到相关内容"
-                # 把工具调用和结果加入消息
+
+                # 检索完成后，调用 LLM 做总结
+                from app.providers.llm import chat
+
+                # 构建总结消息
+                summary_messages = [
+                    {
+                        "role": "system",
+                        "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容，提取关键信息。"
+                    },
+                    {
+                        "role": "user",
+                        # 获取需要总结的内容
+                        "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
+                    }
+                ]
+
+                # 调用 LLM 做总结
+                summary = await chat(summary_messages)
+
+                # 使用总结结果
                 messages.append({"role": "assistant", "content": None, "tool_calls": [tool_call]})
-                messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": str(tool_result)})
+                messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": summary})
 
         # 流式输出最终回答，流式输出
         async for chunk in chat_stream(messages):
