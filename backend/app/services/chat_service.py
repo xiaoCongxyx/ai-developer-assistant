@@ -111,17 +111,21 @@ class ChatService:
                     min_score=0.55
                 ) or "未找到相关内容"
 
-                # 获取检索结果后，调用总结工具
-                summarize_tool = tool_registry.get("summarize_content")
-                # 如果总结工具存在，且有内容，则调用总结工具
-                if summarize_tool and tool_result:
-                    # 获取需要总结的内容
-                    content_to_summarize = tool_result.context_text if hasattr(tool_result, "context_text") else str(tool_result)
-                    # 调用总结工具
-                    summary = summarize_tool.func(content=content_to_summarize)
-                else:
-                    # 如果总结工具不存在，或者没有内容，则使用工具返回值
-                    summary = tool_result
+                # 检索完成后，调用 LLM 做总结
+                from app.providers.llm import chat
+
+                summary_messages = [
+                    {
+                        "role": "system",
+                        "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容，提取关键信息。"
+                    },
+                    {
+                        "role": "user",
+                        "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
+                    }
+                ]
+
+                summary = await chat(summary_messages)
 
                 # 把工具调用和结果加入消息
                 messages.append({
