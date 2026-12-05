@@ -173,7 +173,31 @@ class ChatService:
             for c in retrieval_chunks
         ]
         yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+
+        # 工具调用逻辑（非流式先拿结果）
+        tools = tool_registry.list_tools()
+        result = await chat_with_tools(messages, tools=tools if tools else None)
+
+        if result["tool_calls"]:
+            tool_call = result["tool_calls"][0]
+            tool = tool_registry.get(tool_call.function.name)
+            if tool:
+                tool_result = tool.func()
+                messages.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [tool_call],
+                })
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": str(tool_result),
+                })
+                # 第二次调用用流式输出最终回答
+                async for chunk in chat_stream(messages):
+                    yield chunk
+                return
     
-        # 再流式返回回答
+        # 没有工具调用 直接流式返回回答
         async for chunk in chat_stream(messages):
             yield chunk
