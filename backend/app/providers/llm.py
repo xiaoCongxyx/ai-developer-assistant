@@ -93,6 +93,7 @@ async def chat_stream(messages: list[dict[str, str]]):
 async def chat_with_tools(
     messages: list[dict],
     tools: list[dict] | None = None,
+    force_tool: str | None = None,
 ) -> dict:
     """
     支持工具调用的聊天接口。
@@ -115,10 +116,21 @@ async def chat_with_tools(
         kwargs["tools"] = tools
         # 自动选择最佳工具
         kwargs["tool_choice"] = "auto"
+    
+    kwargs = {
+        "model": settings.llm_model,
+        "messages": messages,
+    }
 
-    print("=== 发送给 LLM 的参数 ===")
-    print("tools:", kwargs.get("tools"))
-    print("messages 数量:", len(messages))
+    if tools:
+        kwargs["tools"] = tools
+        if force_tool:
+            kwargs["tool_choice"] = {
+                "type": "function",
+                "function": {"name": force_tool}
+            }
+        else:
+            kwargs["tool_choice"] = "auto"
 
     # 创建聊天完成请求
     response = await client.chat.completions.create(**kwargs)
