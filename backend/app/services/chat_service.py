@@ -44,7 +44,8 @@ class ChatService:
         db: Session,
         message: str,
         history: list[ChatMessage],
-        knowledge_base_id: int | None = None
+        knowledge_base_id: int | None = None,
+        force_search: bool = True,
     ) -> tuple[str, list]:
         """
         完整返回模式：检索→整理→拼词→生成→一次性返回
@@ -75,7 +76,7 @@ class ChatService:
         result = await chat_with_tools(
             messages,
             tools=tools if tools else None,
-            force_tool="search_knowledge_base",  # 临时保留，后续可配置
+            force_tool="search_knowledge_base" if force_search else None,
         )
 
         # 初始化检索结果
@@ -155,7 +156,14 @@ class ChatService:
         # 返回最终回答和检索结果
         return content, retrieval_chunks
 
-    async def chat_stream(self, db: Session, message: str, history: list[ChatMessage], knowledge_base_id: int | None = None):
+    async def chat_stream(
+        self, 
+        db: Session, 
+        message: str, 
+        history: list[ChatMessage], 
+        knowledge_base_id: int | None = None, 
+        force_search: bool = True,
+    ):
         """
         流式返回模式：检索→整理→拼词→生成→流式输出
         工具驱动的聊天：模型决定是否检索知识库、是否调用工具
@@ -182,7 +190,7 @@ class ChatService:
             messages,
             tools=tools if tools else None,
             # 临时保留，后续可配置
-            force_tool="search_knowledge_base",
+            force_tool="search_knowledge_base" if force_search else None,
         )
 
         retrieval_chunks = []
