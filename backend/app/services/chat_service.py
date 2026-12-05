@@ -175,9 +175,6 @@ class ChatService:
             rag_context=empty_context,
         )
 
-        # 先返回空引用（后续可以优化）
-        yield "[REFERENCES][]\n[ANSWER]\n"
-
         # 第一次调用模型，获取工具调用
         tools = tool_registry.list_tools()
         # 调用模型，获取工具调用
@@ -205,6 +202,25 @@ class ChatService:
                 retrieval_chunks = await self.retrieval_service.search(
                     db, query=query, limit=5, knowledge_base_id=knowledge_base_id
                 )
+
+                # 在 retrieval_chunks 获取到之后
+                import json
+                # 把检索结果格式化成引用数据
+                references_data = [
+                    {
+                        "chunk_id": c.chunk_id,
+                        "document_name": c.document_name,
+                        "knowledge_base_name": c.knowledge_base_name,
+                        "chunk_index": c.chunk_index,
+                        "score": c.score,
+                        "content": c.content,
+                    }
+                    for c in retrieval_chunks
+                ]
+                # 返回引用数据
+                yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+
+                
                 # 把检索结果格式化成工具返回值
                 tool_result = self.context_builder.build(
                     query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
