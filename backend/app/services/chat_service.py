@@ -118,6 +118,20 @@ class ChatService:
                 ]
                 # 调用 LLM 做总结
                 tool_output = await chat(summary_messages)
+            
+            # ========== 处理代码解释工具 ==========
+            elif tool_name == "explain_code":
+                import json
+                # 解析模型传来的参数
+                args = json.loads(tool_call.function.arguments or "{}")
+                code = args.get("code", "")
+                # 获取代码语言
+                language = args.get("language", "python")
+                # 获取代码解释工具
+                tool = tool_registry.get("explain_code")
+                # 调用代码解释工具
+                tool_output = tool.func(code=code, language=language) if tool else "工具不存在"
+
             else:
                 # 获取工具
                 tool = tool_registry.get(tool_name)
@@ -238,6 +252,18 @@ class ChatService:
                 ]
                 # 调用 LLM 做总结
                 tool_output = await chat(summary_messages)
+            # ========== 处理代码解释工具 ==========
+            elif tool_name == "explain_code":
+                import json
+                # 解析模型传来的参数
+                args = json.loads(tool_call.function.arguments or "{}")
+                code = args.get("code", "")
+                # 获取代码语言
+                language = args.get("language", "python")
+                
+                tool = tool_registry.get("explain_code")
+                # 调用代码解释工具
+                tool_output = tool.func(code=code, language=language) if tool else "工具不存在"
 
             # ========== 处理其他工具 ==========
             else:

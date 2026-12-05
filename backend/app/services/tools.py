@@ -2,6 +2,8 @@ from app.schemas.tool import Tool
 from app.models.document import Document
 from app.core.database import SessionLocal
 from sqlalchemy import select
+from app.providers.llm import chat
+import asyncio
 
 class ToolRegistry:
     """工具注册表"""
@@ -145,5 +147,51 @@ tool_registry.register(
             "required": ["content"],
         },
         func=summarize_content,
+    )
+)
+
+
+def explain_code(code: str, language: str = "python") -> str:
+    """调用 LLM 解释代码"""
+    if not code.strip():
+        return "没有提供代码"
+
+    messages = [
+        {
+            "role": "system",
+            "content": f"你是一个专业的 {language} 代码解释助手。请用清晰、简洁的语言解释下面的代码功能。"
+        },
+        {
+            "role": "user",
+            "content": f"请解释这段 {language} 代码：\n\n```{language}\n{code}\n```"
+        }
+    ]
+
+    try:
+        # 同步调用异步函数
+        return asyncio.run(chat(messages))
+    except Exception as e:
+        return f"代码解释失败：{str(e)}"
+
+
+tool_registry.register(
+    Tool(
+        name="explain_code",
+        description="当用户询问某段代码的含义或功能时，使用此工具进行解释",
+        parameters={
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "description": "需要解释的代码",
+                },
+                "language": {
+                    "type": "string",
+                    "description": "代码语言，如 python、typescript",
+                },
+            },
+            "required": ["code"],
+        },
+        func=explain_code,
     )
 )
