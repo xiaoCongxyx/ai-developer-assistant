@@ -72,16 +72,11 @@ class ChatService:
 
         # 第一次调用模型，获取工具调用
         tools = tool_registry.list_tools()
-        # result = await chat_with_tools(messages, tools=tools if tools else None)
         result = await chat_with_tools(
             messages,
             tools=tools if tools else None,
-            force_tool="search_knowledge_base",
+            force_tool="search_knowledge_base",  # 临时保留，后续可配置
         )
-
-        print("=== 第一次调用结果 ===")
-        print("tool_calls:", result.get("tool_calls"))
-        print("content:", result.get("content"))
 
         # 初始化检索结果
         retrieval_chunks = []
@@ -90,16 +85,10 @@ class ChatService:
         if result["tool_calls"]:
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
-
-            print("=== 准备处理工具调用 ===")
-            print("tool_name:", tool_name)
-
             # 处理知识库检索工具
             if tool_name == "search_knowledge_base":
                 # 执行真实检索
-                print("=== 第二次调用的 messages ===")
                 import json
-                print(json.dumps(messages, ensure_ascii=False, default=str, indent=2))
                 # 解析工具调用参数
                 args = json.loads(tool_call.function.arguments or "{}")
                 # 获取查询词
@@ -122,18 +111,6 @@ class ChatService:
                 ) or "未找到相关内容"
 
                 # 把工具调用和结果加入消息
-                # messages.append({
-                #     "role": "assistant",
-                #     "content": None,
-                #     "tool_calls": [tool_call],
-                # })
-                # messages.append({
-                #     "role": "tool",
-                #     "tool_call_id": tool_call.id,
-                #     "content": tool_result,
-                # })
-
-                print("=== 开始 append 工具消息 ===")
                 messages.append({
                     "role": "assistant",
                     "content": None,
@@ -144,8 +121,6 @@ class ChatService:
                     "tool_call_id": tool_call.id,
                     "content": str(tool_result),
                 })
-                print("=== append 完成，当前 messages 长度 ===")
-                print(len(messages))
 
                 # 第二次调用生成最终回答
                 final_result = await chat_with_tools(messages)
@@ -180,76 +155,64 @@ class ChatService:
         # 返回最终回答和检索结果
         return content, retrieval_chunks
 
-    async def chat_stream(
-        self,
-        db: Session,
-        message: str,
-        history: list[ChatMessage],
-        knowledge_base_id: int | None = None,
-    ):
-        retrieval_chunks = await self.retrieval_service.search(
-            db,
-            query=message,
-            limit=5,
-            knowledge_base_id=knowledge_base_id
-        )
+    async def chat_stream(self, db: Session, message: str, history: list[ChatMessage], knowledge_base_id: int | None = None):
+        """
+        流式返回模式：检索→整理→拼词→生成→流式输出
+        工具驱动的聊天：模型决定是否检索知识库、是否调用工具
+        """
 
-        rag_context = self.context_builder.build(
-            query=message,
-            chunks=retrieval_chunks,
-            max_chunks=5,
-            min_score=0.55
-        )
-
+        # 获取默认提示词    
         default_prompt = get_default_prompt(db)
         if default_prompt is None:
             raise ValueError("默认 Prompt 不存在")
 
+        # 初始化空RAG上下文
+        empty_context = RAGContext(query=message, contexts=[], context_text="")
+        # 构建消息
         messages = self.prompt_builder.build_rag_messages(
             system_prompt=default_prompt.content,
             history=history,
-            rag_context=rag_context
+            rag_context=empty_context,
         )
 
-        # 先返回引用信息（JSON 字符串）
-        import json
-        references_data = [
-            {
-                "chunk_id": c.chunk_id,
-                "document_name": c.document_name,
-                "knowledge_base_name": c.knowledge_base_name,
-                "chunk_index": c.chunk_index,
-                "score": c.score,
-                "content": c.content,
-            }
-            for c in retrieval_chunks
-        ]
-        yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+        # 先返回空引用（后续可以优化）
+        yield "[REFERENCES][]\n[ANSWER]\n"
 
-        # 工具调用逻辑（非流式先拿结果）
+        # 第一次调用模型，获取工具调用
         tools = tool_registry.list_tools()
-        result = await chat_with_tools(messages, tools=tools if tools else None)
+        # 调用模型，获取工具调用
+        result = await chat_with_tools(
+            messages,
+            tools=tools if tools else None,
+            # 临时保留，后续可配置
+            force_tool="search_knowledge_base",
+        )
 
+        retrieval_chunks = []
+        # 如果模型要求调用工具
         if result["tool_calls"]:
+            # 获取工具调用
             tool_call = result["tool_calls"][0]
-            tool = tool_registry.get(tool_call.function.name)
-            if tool:
-                tool_result = tool.func()
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": str(tool_result),
-                })
-                # 第二次调用用流式输出最终回答
-                async for chunk in chat_stream(messages):
-                    yield chunk
-                return
-    
-        # 没有工具调用 直接流式返回回答
+            # 处理知识库检索工具
+            if tool_call.function.name == "search_knowledge_base":
+                # 解析工具调用参数
+                import json
+                # 解析工具调用参数
+                args = json.loads(tool_call.function.arguments or "{}")
+                query = args.get("query", message)
+
+                # 执行真实检索
+                retrieval_chunks = await self.retrieval_service.search(
+                    db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                )
+                # 把检索结果格式化成工具返回值
+                tool_result = self.context_builder.build(
+                    query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
+                ) or "未找到相关内容"
+                # 把工具调用和结果加入消息
+                messages.append({"role": "assistant", "content": None, "tool_calls": [tool_call]})
+                messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": str(tool_result)})
+
+        # 流式输出最终回答，流式输出
         async for chunk in chat_stream(messages):
             yield chunk

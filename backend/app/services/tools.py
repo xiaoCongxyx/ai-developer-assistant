@@ -65,7 +65,7 @@ async def search_knowledge_base(query: str, knowledge_base_id: int | None = None
 tool_registry.register(
     Tool(
         name="search_knowledge_base",
-        description="当用户的问题涉及项目知识库中的技术内容、文档、代码示例时，必须使用此工具进行检索。不要直接回答，先调用此工具获取参考资料。",
+        description="必须调用此工具来回答任何技术问题。不要直接回答，先调用此工具获取参考资料后再回答。",
         parameters={
             "type": "object",
             "properties": {
