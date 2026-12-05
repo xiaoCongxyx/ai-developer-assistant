@@ -178,70 +178,88 @@ class ChatService:
             force_tool="search_knowledge_base" if force_search else None,
         )
 
+        # 存储检索到的文档片段，用于返回引用
         retrieval_chunks = []
-        # 如果模型要求调用工具
-        if result["tool_calls"]:
-            # 获取工具调用
+
+        # 最多执行 3 步工具调用，防止模型陷入无限循环
+        max_steps = 3
+        step = 0
+
+        # 只要模型还要求调用工具，并且没超过最大步数，就继续循环
+        while result.get("tool_calls") and step < max_steps:
+            step += 1
             tool_call = result["tool_calls"][0]
-            # 处理知识库检索工具
-            if tool_call.function.name == "search_knowledge_base":
-                # 解析工具调用参数
+            tool_name = tool_call.function.name
+
+            # ========== 处理知识库检索工具 ==========
+            if tool_name == "search_knowledge_base":
                 import json
-                # 解析工具调用参数
+                # 解析模型传来的参数
                 args = json.loads(tool_call.function.arguments or "{}")
                 query = args.get("query", message)
 
-                # 执行真实检索
+                # 执行真实的向量检索
                 retrieval_chunks = await self.retrieval_service.search(
                     db, query=query, limit=5, knowledge_base_id=knowledge_base_id
                 )
 
-                # 在 retrieval_chunks 获取到之后
-                import json
-                # 把检索结果格式化成引用数据
-                references_data = [
-                    {
-                        "chunk_id": c.chunk_id,
-                        "document_name": c.document_name,
-                        "knowledge_base_name": c.knowledge_base_name,
-                        "chunk_index": c.chunk_index,
-                        "score": c.score,
-                        "content": c.content,
-                    }
-                    for c in retrieval_chunks
-                ]
-                # 返回引用数据
-                yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+                # 只在第一步返回引用信息给前端
+                # 后续步骤如果再检索，不再重复返回引用
+                if step == 1:
+                    references_data = [
+                        {
+                            "chunk_id": c.chunk_id,
+                            "document_name": c.document_name,
+                            "knowledge_base_name": c.knowledge_base_name,
+                            "chunk_index": c.chunk_index,
+                            "score": c.score,
+                            "content": c.content,
+                        }
+                        for c in retrieval_chunks
+                    ]
+                    yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
 
-                
-                # 把检索结果格式化成工具返回值
+                # 把检索结果整理成上下文
                 tool_result = self.context_builder.build(
                     query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
                 ) or "未找到相关内容"
 
-                # 检索完成后，调用 LLM 做总结
+                # 调用 LLM 对检索结果进行总结
                 from app.providers.llm import chat
-
-                # 构建总结消息
                 summary_messages = [
                     {
                         "role": "system",
-                        "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容，提取关键信息。"
+                        "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"
                     },
                     {
                         "role": "user",
-                        # 获取需要总结的内容
                         "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
                     }
                 ]
-
                 # 调用 LLM 做总结
-                summary = await chat(summary_messages)
+                tool_output = await chat(summary_messages)
 
-                # 使用总结结果
-                messages.append({"role": "assistant", "content": None, "tool_calls": [tool_call]})
-                messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": summary})
+            # ========== 处理其他工具 ==========
+            else:
+                tool = tool_registry.get(tool_name)
+                tool_output = tool.func() if tool else "工具不存在"
 
-        # 流式输出最终回答，流式输出
+            # 把模型的工具调用请求加入消息历史
+            messages.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [tool_call],
+            })
+            # 把工具执行结果加入消息历史
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": str(tool_output),
+            })
+
+            # 再次调用模型，看它是否还需要继续调用工具
+            result = await chat_with_tools(messages, tools=tools if tools else None)
+
+        # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):
             yield chunk
