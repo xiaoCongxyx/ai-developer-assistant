@@ -1,4 +1,3 @@
-from httpx2 import query
 from sqlalchemy.orm import Session
 
 from app.providers.llm import chat, chat_stream
@@ -73,7 +72,16 @@ class ChatService:
 
         # 第一次调用模型，获取工具调用
         tools = tool_registry.list_tools()
-        result = await chat_with_tools(messages, tools=tools if tools else None)
+        # result = await chat_with_tools(messages, tools=tools if tools else None)
+        result = await chat_with_tools(
+            messages,
+            tools=tools if tools else None,
+            force_tool="search_knowledge_base",
+        )
+
+        print("=== 第一次调用结果 ===")
+        print("tool_calls:", result.get("tool_calls"))
+        print("content:", result.get("content"))
 
         # 初始化检索结果
         retrieval_chunks = []
@@ -83,10 +91,15 @@ class ChatService:
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
 
+            print("=== 准备处理工具调用 ===")
+            print("tool_name:", tool_name)
+
             # 处理知识库检索工具
             if tool_name == "search_knowledge_base":
                 # 执行真实检索
+                print("=== 第二次调用的 messages ===")
                 import json
+                print(json.dumps(messages, ensure_ascii=False, default=str, indent=2))
                 # 解析工具调用参数
                 args = json.loads(tool_call.function.arguments or "{}")
                 # 获取查询词
@@ -109,6 +122,18 @@ class ChatService:
                 ) or "未找到相关内容"
 
                 # 把工具调用和结果加入消息
+                # messages.append({
+                #     "role": "assistant",
+                #     "content": None,
+                #     "tool_calls": [tool_call],
+                # })
+                # messages.append({
+                #     "role": "tool",
+                #     "tool_call_id": tool_call.id,
+                #     "content": tool_result,
+                # })
+
+                print("=== 开始 append 工具消息 ===")
                 messages.append({
                     "role": "assistant",
                     "content": None,
@@ -117,8 +142,10 @@ class ChatService:
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
-                    "content": tool_result,
+                    "content": str(tool_result),
                 })
+                print("=== append 完成，当前 messages 长度 ===")
+                print(len(messages))
 
                 # 第二次调用生成最终回答
                 final_result = await chat_with_tools(messages)

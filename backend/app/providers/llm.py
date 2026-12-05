@@ -97,14 +97,13 @@ async def chat_with_tools(
 ) -> dict:
     """
     支持工具调用的聊天接口。
-    
+
     返回：
         {
             "content": str | None,          # 文本回答
             "tool_calls": list | None,      # 工具调用请求
         }
     """
-
     # 基础参数
     kwargs = {
         "model": settings.llm_model,
@@ -114,32 +113,25 @@ async def chat_with_tools(
     # 如果有工具，则添加工具参数
     if tools:
         kwargs["tools"] = tools
-        # 自动选择最佳工具
-        kwargs["tool_choice"] = "auto"
-    
-    kwargs = {
-        "model": settings.llm_model,
-        "messages": messages,
-    }
-
-    if tools:
-        kwargs["tools"] = tools
+        # 如果需要强制使用某个工具，则添加工具选择参数
         if force_tool:
             kwargs["tool_choice"] = {
                 "type": "function",
                 "function": {"name": force_tool}
             }
         else:
+            # 否则自动选择最佳工具
             kwargs["tool_choice"] = "auto"
 
     # 创建聊天完成请求
     response = await client.chat.completions.create(**kwargs)
     # 获取响应消息
-    messages = response.choices[0].message
+    message = response.choices[0].message
 
     # 返回结果
     return {
         # 文本回答
-        "content": messages.content,
-        "tool_calls": messages.tool_calls,
+        "content": message.content,
+        # 工具调用请求
+        "tool_calls": message.tool_calls,
     }
