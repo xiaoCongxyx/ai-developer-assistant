@@ -111,6 +111,18 @@ class ChatService:
                     min_score=0.55
                 ) or "未找到相关内容"
 
+                # 获取检索结果后，调用总结工具
+                summarize_tool = tool_registry.get("summarize_content")
+                # 如果总结工具存在，且有内容，则调用总结工具
+                if summarize_tool and tool_result:
+                    # 获取需要总结的内容
+                    content_to_summarize = tool_result.context_text if hasattr(tool_result, "context_text") else str(tool_result)
+                    # 调用总结工具
+                    summary = summarize_tool.func(content=content_to_summarize)
+                else:
+                    # 如果总结工具不存在，或者没有内容，则使用工具返回值
+                    summary = tool_result
+
                 # 把工具调用和结果加入消息
                 messages.append({
                     "role": "assistant",
@@ -120,7 +132,7 @@ class ChatService:
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
-                    "content": str(tool_result),
+                    "content": summary,
                 })
 
                 # 第二次调用生成最终回答

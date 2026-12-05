@@ -1,4 +1,7 @@
 from app.schemas.tool import Tool
+from app.models.document import Document
+from app.core.database import SessionLocal
+from sqlalchemy import select
 
 class ToolRegistry:
     """工具注册表"""
@@ -77,5 +80,70 @@ tool_registry.register(
             "required": ["query"],
         },
         func=search_knowledge_base,
+    )
+)
+
+async def list_documents(knowledge_base_id: int | None = None) -> str:
+    """列出知识库中的文档"""
+
+    db = SessionLocal()
+    try:
+        stmt = select(Document)
+        if knowledge_base_id is not None:
+            stmt = stmt.where(Document.knowledge_base_id == knowledge_base_id)
+
+        docs = db.execute(stmt).scalars().all()
+
+        if not docs:
+            return "当前知识库没有文档"
+        
+        lines = [f"- {doc.name} (ID: {doc.id})" for doc in docs]
+
+        return "知识库文档列表：\n" + "\n".join(lines)
+    finally:
+        db.close()
+
+tool_registry.register(
+    Tool(
+        name="list_documents",
+        description="列出指定知识库中的所有文档名称。当用户询问知识库有哪些文档时使用。",
+        parameters={
+            "type": "object",
+            "properties": {
+                "knowledge_base_id": {
+                    "type": "integer",
+                    "description": "知识库ID，可选",
+                },
+            },
+            "required": [],
+        },
+        func=list_documents,
+    )
+)
+
+def summarize_content(content: str) -> str:
+    """对内容进行简单总结（示例实现）"""
+    # 实际项目中可以调用 LLM 做总结
+    # 这里先做简单截断作为示例
+    if len(content) > 500:
+        return content[:500] + "...（已截断）"
+    return content
+
+
+tool_registry.register(
+    Tool(
+        name="summarize_content",
+        description="对检索到的内容进行总结，提取关键信息",
+        parameters={
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string",
+                    "description": "需要总结的内容",
+                },
+            },
+            "required": ["content"],
+        },
+        func=summarize_content,
     )
 )
