@@ -83,93 +83,62 @@ class ChatService:
         retrieval_chunks = []
 
         # 如果模型要求调用工具
-        if result["tool_calls"]:
+        retrieval_chunks = []
+        # 最大步骤数
+        max_steps = 3
+        # 当前步骤
+        step = 0
+
+        # 如果模型要求调用工具，且步骤数小于最大步骤数，则继续调用工具
+        while result.get("tool_calls") and step < max_steps:
+            step += 1
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
-            # 处理知识库检索工具
+
             if tool_name == "search_knowledge_base":
-                # 执行真实检索
                 import json
-                # 解析工具调用参数
                 args = json.loads(tool_call.function.arguments or "{}")
-                # 获取查询词
                 query = args.get("query", message)
 
-                # 从知识库检索
+                # 执行真实检索
                 retrieval_chunks = await self.retrieval_service.search(
-                    db,
-                    query=query,
-                    limit=5,
-                    knowledge_base_id=knowledge_base_id
+                    db, query=query, limit=5, knowledge_base_id=knowledge_base_id
                 )
 
                 # 把检索结果格式化成工具返回值
                 tool_result = self.context_builder.build(
-                    query=query,
-                    chunks=retrieval_chunks,
-                    max_chunks=5,
-                    min_score=0.55
+                    query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
                 ) or "未找到相关内容"
 
-                # 检索完成后，调用 LLM 做总结
+                # 构建总结消息
                 from app.providers.llm import chat
-
                 summary_messages = [
-                    {
-                        "role": "system",
-                        "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容，提取关键信息。"
-                    },
-                    {
-                        "role": "user",
-                        "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
-                    }
+                    {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                    {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
                 ]
-
-                summary = await chat(summary_messages)
-
-                # 把工具调用和结果加入消息
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": summary,
-                })
-
-                # 第二次调用生成最终回答
-                final_result = await chat_with_tools(messages)
-                content = final_result["content"] or ""
+                # 调用 LLM 做总结
+                tool_output = await chat(summary_messages)
             else:
-                # 处理其他工具（比如获取时间）
+                # 获取工具
                 tool = tool_registry.get(tool_name)
-                if tool:
-                    # 执行工具函数
-                    tool_result = tool.func()
-                    # 把工具调用和结果加入消息
-                    messages.append({
-                        "role": "assistant",
-                        "content": None,
-                        "tool_calls": [tool_call],
-                    })
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool_call.id,
-                        "content": str(tool_result),
-                    })
+                tool_output = tool.func() if tool else "工具不存在"
 
-                    final_result = await chat_with_tools(messages)
-                    content = final_result["content"] or ""
-                # 如果工具不存在
-                else:
-                    content = result["content"] or ""
-        # 没有工具调用
-        else:
-            content = result["content"] or ""
+            messages.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [tool_call],
+            })
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": str(tool_output),
+            })
 
-        # 返回最终回答和检索结果
+            # 再次调用模型，看是否还需要工具
+            result = await chat_with_tools(messages, tools=tools if tools else None)
+
+        # 返回最终回答
+        content = result.get("content") or ""
         return content, retrieval_chunks
 
     async def chat_stream(
