@@ -40,7 +40,7 @@ class RetrievalService:
         query: str, 
         limit: int = 5, 
         knowledge_base_id: int | None = None, 
-        score_threshold: float | None = None
+        score_threshold: float | None = 0.6
     ) -> list[RetrievedChunk]:
         """
         检索相关文档片段
