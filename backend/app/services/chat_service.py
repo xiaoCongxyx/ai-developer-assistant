@@ -339,14 +339,14 @@ class ChatService:
                     yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n" # 确保输出的是UTF-8编码的JSON字符串
 
                 success = True
-            
             except asyncio.TimeoutError:
-                tool_output = "工具调用超时，请稍后重试或换一种方式回答。"
-                logger.warning(f"工具调用超时 | {tool_name}")
+                tool_output = "工具调用超时（超过 15 秒），请稍后重试或换一种方式提问。"
+                logger.warning(f"工具调用超时 | {tool_name} | 超过 15 秒")
                 success = False
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
-                tool_output = f"工具执行失败: {str(e)}"
+                # 对用户友好的错误信息，不暴露内部异常细节
+                tool_output = f"工具 {tool_name} 暂时无法使用，请换一种方式提问。"
                 success = False
             
             # 把模型的工具调用请求加入消息历史

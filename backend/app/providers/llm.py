@@ -1,6 +1,9 @@
 from openai import AsyncOpenAI
+from sqlalchemy import Boolean
 
 from app.core.config import settings
+import logging
+logger = logging.getLogger(__name__)
 
 client = AsyncOpenAI(
   api_key=settings.llm_api_key,
@@ -123,15 +126,31 @@ async def chat_with_tools(
             # 否则自动选择最佳工具
             kwargs["tool_choice"] = "auto"
 
-    # 创建聊天完成请求
-    response = await client.chat.completions.create(**kwargs)
-    # 获取响应消息
-    message = response.choices[0].message
+    try:
+        # 创建聊天完成请求
+        response = await client.chat.completions.create(**kwargs)
+        # 获取响应消息
+        message = response.choices[0].message
 
-    # 返回结果
-    return {
-        # 文本回答
-        "content": message.content,
-        # 工具调用请求
-        "tool_calls": message.tool_calls,
-    }
+        # 记录返回结果 方便调试
+        has_tool_calls = bool(message.tool_calls)
+        logger.info(
+            f"chat_with_tools 返回 | content: {'有' if message.content else '无'} | "
+            f"tool_calls: {len(message.tool_calls) if has_tool_calls else 0}"
+        )
+
+        # 返回结果
+        return {
+            # 文本回答
+            "content": message.content,
+            # 工具调用请求
+            "tool_calls": message.tool_calls,
+        }
+    except Exception as e:
+        # 记录错误，避免工具调用静默失败
+        logger.error(f"chat_with_tools 调用失败: {e}", exc_info=True)
+        # 返回空结果，让上层能继续处理
+        return {
+            "content": None,
+            "tool_calls": None,
+        }
