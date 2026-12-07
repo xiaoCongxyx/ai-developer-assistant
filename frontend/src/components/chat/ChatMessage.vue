@@ -61,6 +61,7 @@ const isUser = computed(() => msgProps.message.role === 'user')
             <span class="ref-name">{{ ref.document_name }}</span>
             <span class="ref-meta">
               片段 {{ ref.chunk_index }} · 相似度 {{ (ref.score * 100).toFixed(1) }}%
+              <span v-if="ref.score < 0.6" class="ref-low-score">（参考）</span>
             </span>
           </div>
           <!-- 展开的内容 -->
@@ -129,6 +130,11 @@ const isUser = computed(() => msgProps.message.role === 'user')
 
 .reference-item:last-child {
   border-bottom: none;
+}
+
+.ref-low-score {
+  color: var(--el-color-warning);
+  font-size: 12px;
 }
 
 .reference-content {
