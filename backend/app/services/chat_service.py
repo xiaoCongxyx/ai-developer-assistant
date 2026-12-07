@@ -314,6 +314,16 @@ class ChatService:
 
                 # 只在第一步且有检索结果时输出引用
                 if chunks is not None and step == 1:
+                    # 按 chunk_id 去重，保留第一次出现的结果
+                    # 原因：同一文档片段可能因检索策略被多次命中，展示时只需保留一份
+                    seen_ids = set()
+                    unique_chunks = []
+                    # 遍历检索结果，按 chunk_id 去重
+                    for c in chunks:
+                        if c.chunk_id not in seen_ids:
+                            seen_ids.add(c.chunk_id)
+                            unique_chunks.append(c)
+
                     references_data = [
                         {
                             "chunk_id": c.chunk_id,
@@ -323,26 +333,12 @@ class ChatService:
                             "score": c.score,
                             "content": c.content,
                         }
-                        for c in chunks
+                        for c in unique_chunks
                     ]
-                    yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+                    # 输出引用信息给前端
+                    yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n" # 确保输出的是UTF-8编码的JSON字符串
 
                 success = True
-                # # 把模型的工具调用请求加入消息历史
-                # messages.append({
-                #     "role": "assistant",
-                #     "content": None,
-                #     "tool_calls": [tool_call],
-                # })
-                # # 把工具执行结果加入消息历史
-                # messages.append({
-                #     "role": "tool",
-                #     "tool_call_id": tool_call.id,
-                #     "content": str(tool_output),
-                # })
-
-                # # 再次调用模型，看它是否还需要继续调用工具
-                # result = await chat_with_tools(messages, tools=tools if tools else None)
             
             except asyncio.TimeoutError:
                 tool_output = "工具调用超时，请稍后重试或换一种方式回答。"
