@@ -11,6 +11,8 @@ from app.providers.llm import chat_with_tools
 from app.services.tools import tool_registry
 from app.schemas.rag import RAGContext
 import logging
+import time
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 class ChatService:
@@ -97,6 +99,13 @@ class ChatService:
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
 
+            # 记录工具调用开始时间
+            start_time = time.perf_counter()
+            # 记录工具调用是否成功
+            success = False
+            # 记录工具输出
+            tool_output = ""
+
             try:
                 if tool_name == "search_knowledge_base":
                     import json
@@ -121,7 +130,9 @@ class ChatService:
                     ]
                     # 调用 LLM 做总结
                     tool_output = await chat(summary_messages)
-                
+                    # 记录工具调用成功
+                    success = True
+
                 # ========== 处理代码解释工具 ==========
                 elif tool_name == "explain_code":
                     import json
@@ -134,12 +145,14 @@ class ChatService:
                     tool = tool_registry.get("explain_code")
                     # 调用代码解释工具
                     tool_output = tool.func(code=code, language=language) if tool else "工具不存在"
-
+                    # 记录工具调用成功
+                    success = True
                 else:
                     # 获取工具
                     tool = tool_registry.get(tool_name)
                     tool_output = tool.func() if tool else "工具不存在"
-
+                    # 记录工具调用成功
+                    success = True
                 messages.append({
                     "role": "assistant",
                     "content": None,
@@ -156,7 +169,8 @@ class ChatService:
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
                 tool_output = f"工具执行失败: {str(e)}"
-                
+                # 记录工具调用失败
+                success = False
                 messages.append({
                     "role": "assistant",
                     "content": None,
@@ -169,6 +183,14 @@ class ChatService:
                 })
                 
                 result = await chat_with_tools(messages, tools=tools if tools else None)
+            finally:
+                # 记录工具调用结束时间
+                elapsed = time.perf_counter() - start_time
+                status = "成功" if success else "失败"
+                preview = str(tool_output)[:100].replace("\n", "")
+                logger.info(
+                    f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
+                )
 
         # 返回最终回答
         content = result.get("content") or ""
@@ -224,6 +246,13 @@ class ChatService:
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
 
+            # 记录工具调用开始时间
+            start_time = time.perf_counter()
+            # 记录工具调用是否成功
+            success = False
+            # 记录工具输出
+            tool_output = ""
+
             try:
                 # ========== 处理知识库检索工具 ==========
                 if tool_name == "search_knowledge_base":
@@ -272,6 +301,8 @@ class ChatService:
                     ]
                     # 调用 LLM 做总结
                     tool_output = await chat(summary_messages)
+                    # 记录工具调用成功
+                    success = True
                 # ========== 处理代码解释工具 ==========
                 elif tool_name == "explain_code":
                     import json
@@ -284,12 +315,14 @@ class ChatService:
                     tool = tool_registry.get("explain_code")
                     # 调用代码解释工具
                     tool_output = tool.func(code=code, language=language) if tool else "工具不存在"
-
+                    # 记录工具调用成功
+                    success = True
                 # ========== 处理其他工具 ==========
                 else:
                     tool = tool_registry.get(tool_name)
                     tool_output = tool.func() if tool else "工具不存在"
-
+                    # 记录工具调用成功
+                    success = True
                 # 把模型的工具调用请求加入消息历史
                 messages.append({
                     "role": "assistant",
@@ -309,6 +342,7 @@ class ChatService:
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
                 tool_output = f"工具执行失败: {str(e)}"
+                success = False
                 
                 messages.append({
                     "role": "assistant",
@@ -322,6 +356,14 @@ class ChatService:
                 })
                 
                 result = await chat_with_tools(messages, tools=tools if tools else None)
+            finally:
+                # 记录工具调用结束时间
+                elapsed = time.perf_counter() - start_time
+                status = "成功" if success else "失败"
+                preview = str(tool_output)[:100].replace("\n", "")
+                logger.info(
+                    f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
+                )
         # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):
             yield chunk
