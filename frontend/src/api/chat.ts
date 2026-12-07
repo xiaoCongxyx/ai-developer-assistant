@@ -12,6 +12,8 @@ export interface ChatRequest {
   message: string
   // 当前问题之前的历史消息
   history: ChatMessage[]
+  // 可选，不传则不检索知识库
+  knowledge_base_id?: number  
 }
 
 export interface ChatResponse {

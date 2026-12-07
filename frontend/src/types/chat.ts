@@ -1,17 +1,21 @@
 export type MessageRole = 'user' | 'assistant'
 
-export interface Reference {
+export interface ReferenceChunk {
   chunk_id: string
-
-  document_name: string
-
-  knowledge_base_name: string
 
   chunk_index: number
 
   score: number
 
   content?: string
+}
+export interface Reference {
+  document_name: string
+
+  knowledge_base_name: string
+
+  chunks: ReferenceChunk[]
+
 }
 export interface Message {
   id: string

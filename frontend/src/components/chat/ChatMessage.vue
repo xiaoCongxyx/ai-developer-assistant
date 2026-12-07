@@ -11,14 +11,18 @@ const emit = defineEmits<{
   regenerate: []
 }>()
 
+// 渲染消息内容
 const htmlContent = computed(() => {
   return md.render(msgProps.message.content)
 })
 
-const expandedRef = ref<number | null>(null)
+// 展开的文档
+const expandedDoc = ref<string | null>(null)
 
-const toggleRef = (chunkId: number) => {
-  expandedRef.value = expandedRef.value === chunkId ? null : chunkId
+// 切换文档展开状态
+const toggleDoc = (docName: string) => {
+  // 如果当前文档是展开的，则折叠，否则展开
+  expandedDoc.value = expandedDoc.value === docName ? null : docName
 }
 
 // 复制消息
@@ -30,6 +34,7 @@ const copyMessage = async () => {
   }
 }
 
+// 重新生成消息
 const handleRegenerate = () => {
   emit('regenerate')
 }
@@ -48,25 +53,35 @@ const isUser = computed(() => msgProps.message.role === 'user')
       </div>
 
       <!-- 引用来源 -->
+      <!-- 引用来源（按文档分组） -->
       <div v-if="message.references && message.references.length > 0" class="references">
         <div class="references-title">参考来源</div>
+
         <div
-          v-for="(ref, index) in message.references"
-          :key="ref.chunk_id"
-          class="reference-item"
-          @click="toggleRef(Number(ref.chunk_id))"
+          v-for="(docRef, docIndex) in message.references"
+          :key="docRef.document_name"
+          class="reference-doc"
         >
-          <div class="reference-header">
-            <span class="ref-index">[{{ index + 1 }}]</span>
-            <span class="ref-name">{{ ref.document_name }}</span>
+          <!-- 文档标题 -->
+          <div class="reference-header" @click="toggleDoc(docRef.document_name)">
+            <span class="ref-index">[{{ docIndex + 1 }}]</span>
+            <span class="ref-name">{{ docRef.document_name }}</span>
             <span class="ref-meta">
-              片段 {{ ref.chunk_index }} · 相似度 {{ (ref.score * 100).toFixed(1) }}%
-              <span v-if="ref.score < 0.6" class="ref-low-score">（参考）</span>
+              {{ docRef.knowledge_base_name }} · {{ docRef?.chunks?.length }} 个片段
             </span>
           </div>
-          <!-- 展开的内容 -->
-          <div v-if="expandedRef === Number(ref.chunk_id)" class="reference-content">
-            {{ ref.content }}
+
+          <!-- 展开后显示该文档下的所有片段 -->
+          <div v-if="expandedDoc === docRef.document_name" class="reference-chunks">
+            <div v-for="chunk in docRef.chunks" :key="chunk.chunk_id" class="reference-chunk">
+              <div class="chunk-meta">
+                片段 {{ chunk.chunk_index }} · 相似度 {{ (chunk.score * 100).toFixed(1) }}%
+                <span v-if="chunk.score < 0.6" class="ref-low-score">（参考）</span>
+              </div>
+              <div v-if="chunk.content" class="chunk-content">
+                {{ chunk.content }}
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -8,6 +8,7 @@ import { createMessage } from '@/utils/chat'
 
 import { streamChatMessage } from '@/api/chat'
 import { generateTitle } from '@/utils/conversation'
+import type { Reference } from '@/types/chat'
 
 const chatStore = useChatStore()
 
@@ -51,7 +52,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     let referencesParsed = false
 
     await streamChatMessage(
-      { message: content, history },
+      { message: content, history, knowledge_base_id: 14 },
       (chunk) => {
         buffer += chunk
 
@@ -93,8 +94,34 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
                   (v) => v.id === chatStore.streamingMessageId,
                 )
 
+                // 按文档名称分组聚合引用
+                // 目的：同一文档的多个片段合并展示，避免重复出现
+                const groupedReferences = Object.values(
+                  top5.reduce((acc: Record<string, any>, ref: any) => {
+                    const docName = ref.document_name || '未知文档'
+
+                    if (!acc[docName]) {
+                      acc[docName] = {
+                        document_name: docName,
+                        knowledge_base_name: ref.knowledge_base_name,
+                        chunks: [], // 该文档下的所有片段
+                      }
+                    }
+
+                    acc[docName].chunks.push({
+                      chunk_id: ref.chunk_id,
+                      chunk_index: ref.chunk_index,
+                      score: ref.score,
+                      content: ref.content,
+                    })
+
+                    return acc
+                  }, {}),
+                )
+
+                // 如果消息存在，并且没有引用，则将引用存到消息上
                 if (message && !message.references) {
-                  message.references = top5
+                  message.references = groupedReferences as Reference[]
                 }
               } catch (e) {
                 console.error('解析引用失败', e)
