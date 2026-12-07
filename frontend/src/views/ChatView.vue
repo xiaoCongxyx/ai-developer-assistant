@@ -106,10 +106,14 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
           }
         }
 
-        // 引用解析完成后，正常追加回答内容
-        if (referencesParsed && buffer.trim()) {
-          chatStore.appendStreamingMessage(buffer)
-          buffer = ''
+        // 如果已经解析了引用，或者根本没有引用标记（普通回答），就追加内容
+        if (referencesParsed || !buffer.includes('[REFERENCES]')) {
+          // 没有引用标记，就是普通回答
+          if (buffer.trim()) {
+            // 如果内容不为空，则追加内容
+            chatStore.appendStreamingMessage(buffer)
+            buffer = '' // 清空缓冲区，避免重复追加
+          }
         }
       },
       abortController.signal,
