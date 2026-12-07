@@ -70,12 +70,22 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
                 console.log('原始引用数量:', rawReferences.length, rawReferences)
 
-                // 按 chunk_id 去重
-                const uniqueReferences = rawReferences.filter(
-                  (ref: any) => ref.knowledge_base_name != null,
-                )
+                // 1. 过滤掉没有知识库名称的引用（避免历史脏数据）
+                const filtered = rawReferences.filter((ref: any) => ref.knowledge_base_name != null)
 
-                console.log('去重后数量:', uniqueReferences.length)
+                // 按 chunk_id 去重（同一个片段只保留一条）
+                const seen = new Set<number>()
+                const uniqueReferences = filtered.filter((ref: any) => {
+                  if (seen.has(ref.chunk_id)) return false
+                  seen.add(ref.chunk_id)
+                  return true
+                })
+
+                // 3. 按相似度降序排序，并只保留前 5 条
+                const sorted = uniqueReferences.sort((a: any, b: any) => b.score - a.score)
+                const top5 = sorted.slice(0, 5)
+
+                console.log('去重后数量:', top5.length)
 
                 // 把引用存到当前正在生成的消息上
                 const conversation = chatStore.currentConversation
@@ -84,7 +94,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
                 )
 
                 if (message && !message.references) {
-                  message.references = uniqueReferences
+                  message.references = top5
                 }
               } catch (e) {
                 console.error('解析引用失败', e)
