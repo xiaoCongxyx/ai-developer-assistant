@@ -12,6 +12,8 @@ from app.services.tools import tool_registry
 from app.schemas.rag import RAGContext
 import logging
 import time
+import asyncio
+import json
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -86,8 +88,6 @@ class ChatService:
         # 初始化检索结果
         retrieval_chunks = []
 
-        # 如果模型要求调用工具
-        retrieval_chunks = []
         # 最大步骤数
         max_steps = 3
         # 当前步骤
@@ -107,94 +107,84 @@ class ChatService:
             tool_output = ""
 
             try:
-                if tool_name == "search_knowledge_base":
-                    import json
-                    args = json.loads(tool_call.function.arguments or "{}")
-                    query = args.get("query", message)
+                async def execute_tool():
+                    # 记录检索结果
+                    nonlocal retrieval_chunks  # 使用 nonlocal 关键字来修改外部变量
+                    if tool_name == "search_knowledge_base":
+                        args = json.loads(tool_call.function.arguments or "{}")
+                        query = args.get("query", message)
 
-                    # 执行真实检索
-                    retrieval_chunks = await self.retrieval_service.search(
-                        db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                    )
+                        # 执行真实检索
+                        retrieval_chunks = await self.retrieval_service.search(
+                            db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                        )
 
-                    # 把检索结果格式化成工具返回值
-                    tool_result = self.context_builder.build(
-                        query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
-                    ) or "未找到相关内容"
+                        # 把检索结果格式化成工具返回值
+                        tool_result = self.context_builder.build(
+                            query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
+                        ) or "未找到相关内容"
 
-                    # 构建总结消息
-                    from app.providers.llm import chat
-                    summary_messages = [
-                        {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                        {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                    ]
-                    # 调用 LLM 做总结
-                    tool_output = await chat(summary_messages)
-                    # 记录工具调用成功
-                    success = True
+                        # 构建总结消息
+                        from app.providers.llm import chat
+                        summary_messages = [
+                            {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                            {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
+                        ]
+                        # 调用 LLM 做总结 
+                        return await chat(summary_messages)
 
-                # ========== 处理代码解释工具 ==========
-                elif tool_name == "explain_code":
-                    import json
-                    # 解析模型传来的参数
-                    args = json.loads(tool_call.function.arguments or "{}")
-                    code = args.get("code", "")
-                    # 获取代码语言
-                    language = args.get("language", "python")
-                    # 获取代码解释工具
-                    tool = tool_registry.get("explain_code")
-                    # 调用代码解释工具
-                    tool_output = tool.func(code=code, language=language) if tool else "工具不存在"
-                    # 记录工具调用成功
-                    success = True
-                else:
-                    # 获取工具
-                    tool = tool_registry.get(tool_name)
-                    tool_output = tool.func() if tool else "工具不存在"
-                    # 记录工具调用成功
-                    success = True
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": str(tool_output),
-                })
-
-                # 再次调用模型，看是否还需要工具
-                result = await chat_with_tools(messages, tools=tools if tools else None)
+                    # ========== 处理代码解释工具 ==========
+                    elif tool_name == "explain_code":
+                        import json
+                        # 解析模型传来的参数
+                        args = json.loads(tool_call.function.arguments or "{}")
+                        code = args.get("code", "")
+                        # 获取代码语言
+                        language = args.get("language", "python")
+                        # 获取代码解释工具
+                        tool = tool_registry.get("explain_code")
+                        # 调用代码解释工具
+                        return tool.func(code=code, language=language) if tool else "工具不存在"
+                    else:
+                        # 获取工具
+                        tool = tool_registry.get(tool_name)
+                        return tool.func() if tool else "工具不存在"
+                # 15 秒超时 使用 asyncio.wait_for 等待工具调用完成，如果超时则抛出 TimeoutError
+                tool_output = await asyncio.wait_for(execute_tool(), timeout=15.0)
+                success = True
+                
+            except asyncio.TimeoutError:
+                tool_output = "工具调用超时，请稍后重试或换一种方式回答。"
+                logger.warning(f"工具调用超时 | {tool_name}")
+                success = False
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
                 tool_output = f"工具执行失败: {str(e)}"
                 # 记录工具调用失败
                 success = False
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": tool_output,
-                })
-                
-                result = await chat_with_tools(messages, tools=tools if tools else None)
-            finally:
-                # 记录工具调用结束时间
-                elapsed = time.perf_counter() - start_time
-                status = "成功" if success else "失败"
-                preview = str(tool_output)[:100].replace("\n", "")
-                logger.info(
-                    f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
-                )
 
-        # 返回最终回答
-        content = result.get("content") or ""
-        return content, retrieval_chunks
+            # 无论成功失败，都把结果加入消息
+            messages.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [tool_call],
+            })
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": str(tool_output),
+            })
+
+            # 再次调用模型
+            result = await chat_with_tools(messages, tools=tools if tools else None)
+
+            # 记录日志
+            elapsed = time.perf_counter() - start_time
+            status = "成功" if success else "失败"
+            preview = str(tool_output)[:100].replace("\n", " ")  # 结果预览，只显示前100个字符，换行符替换为空格
+            logger.info(
+                f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
+            )
 
     async def chat_stream(
         self, 
@@ -254,116 +244,136 @@ class ChatService:
             tool_output = ""
 
             try:
-                # ========== 处理知识库检索工具 ==========
-                if tool_name == "search_knowledge_base":
-                    import json
-                    # 解析模型传来的参数
-                    args = json.loads(tool_call.function.arguments or "{}")
-                    query = args.get("query", message)
+                async def execute_tool():
+                    nonlocal retrieval_chunks  # 使用 nonlocal 关键字来修改外部变量
+                    # ========== 处理知识库检索工具 ==========
+                    if tool_name == "search_knowledge_base":
+                        # 解析模型传来的参数
+                        args = json.loads(tool_call.function.arguments or "{}")
+                        query = args.get("query", message)
 
-                    # 执行真实的向量检索
-                    retrieval_chunks = await self.retrieval_service.search(
-                        db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                    )
+                        # 执行真实的向量检索
+                        chunks = await self.retrieval_service.search(
+                            db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                        )
+                        retrieval_chunks = chunks
 
-                    # 只在第一步返回引用信息给前端
-                    # 后续步骤如果再检索，不再重复返回引用
-                    if step == 1:
-                        references_data = [
+                        # 只在第一步返回引用信息给前端
+                        # 后续步骤如果再检索，不再重复返回引用
+                        # if step == 1:
+                        #     references_data = [
+                        #         {
+                        #             "chunk_id": c.chunk_id,
+                        #             "document_name": c.document_name,
+                        #             "knowledge_base_name": c.knowledge_base_name,
+                        #             "chunk_index": c.chunk_index,
+                        #             "score": c.score,
+                        #             "content": c.content,
+                        #         }
+                        #         for c in retrieval_chunks
+                        #     ]
+                        #     yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+
+                        # 把检索结果整理成上下文
+                        tool_result = self.context_builder.build(
+                            query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
+                        ) or "未找到相关内容"
+
+                        # 调用 LLM 对检索结果进行总结
+                        from app.providers.llm import chat
+                        summary_messages = [
                             {
-                                "chunk_id": c.chunk_id,
-                                "document_name": c.document_name,
-                                "knowledge_base_name": c.knowledge_base_name,
-                                "chunk_index": c.chunk_index,
-                                "score": c.score,
-                                "content": c.content,
+                                "role": "system",
+                                "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"
+                            },
+                            {
+                                "role": "user",
+                                "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
                             }
-                            for c in retrieval_chunks
                         ]
-                        yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+                        # 调用 LLM 做总结
+                        return await chat(summary_messages), chunks
+                    # ========== 处理代码解释工具 ==========
+                    elif tool_name == "explain_code":
+                        # 解析模型传来的参数
+                        args = json.loads(tool_call.function.arguments or "{}")
+                        code = args.get("code", "")
+                        # 获取代码语言
+                        language = args.get("language", "python")
+                        
+                        tool = tool_registry.get("explain_code")
+                        # 调用代码解释工具
+                        return (tool.func(code=code, language=language) if tool else "工具不存在"), None
+                    # ========== 处理其他工具 ==========
+                    else:
+                        tool = tool_registry.get(tool_name)
+                        return (tool.func() if tool else "工具不存在"), None
+                
+                # 正确解包两个返回值
+                tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
 
-                    # 把检索结果整理成上下文
-                    tool_result = self.context_builder.build(
-                        query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
-                    ) or "未找到相关内容"
-
-                    # 调用 LLM 对检索结果进行总结
-                    from app.providers.llm import chat
-                    summary_messages = [
+                # 只在第一步且有检索结果时输出引用
+                if chunks is not None and step == 1:
+                    references_data = [
                         {
-                            "role": "system",
-                            "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"
-                        },
-                        {
-                            "role": "user",
-                            "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
+                            "chunk_id": c.chunk_id,
+                            "document_name": c.document_name,
+                            "knowledge_base_name": c.knowledge_base_name,
+                            "chunk_index": c.chunk_index,
+                            "score": c.score,
+                            "content": c.content,
                         }
+                        for c in chunks
                     ]
-                    # 调用 LLM 做总结
-                    tool_output = await chat(summary_messages)
-                    # 记录工具调用成功
-                    success = True
-                # ========== 处理代码解释工具 ==========
-                elif tool_name == "explain_code":
-                    import json
-                    # 解析模型传来的参数
-                    args = json.loads(tool_call.function.arguments or "{}")
-                    code = args.get("code", "")
-                    # 获取代码语言
-                    language = args.get("language", "python")
-                    
-                    tool = tool_registry.get("explain_code")
-                    # 调用代码解释工具
-                    tool_output = tool.func(code=code, language=language) if tool else "工具不存在"
-                    # 记录工具调用成功
-                    success = True
-                # ========== 处理其他工具 ==========
-                else:
-                    tool = tool_registry.get(tool_name)
-                    tool_output = tool.func() if tool else "工具不存在"
-                    # 记录工具调用成功
-                    success = True
-                # 把模型的工具调用请求加入消息历史
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                # 把工具执行结果加入消息历史
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": str(tool_output),
-                })
+                    yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
 
-                # 再次调用模型，看它是否还需要继续调用工具
-                result = await chat_with_tools(messages, tools=tools if tools else None)
+                success = True
+                # # 把模型的工具调用请求加入消息历史
+                # messages.append({
+                #     "role": "assistant",
+                #     "content": None,
+                #     "tool_calls": [tool_call],
+                # })
+                # # 把工具执行结果加入消息历史
+                # messages.append({
+                #     "role": "tool",
+                #     "tool_call_id": tool_call.id,
+                #     "content": str(tool_output),
+                # })
+
+                # # 再次调用模型，看它是否还需要继续调用工具
+                # result = await chat_with_tools(messages, tools=tools if tools else None)
             
+            except asyncio.TimeoutError:
+                tool_output = "工具调用超时，请稍后重试或换一种方式回答。"
+                logger.warning(f"工具调用超时 | {tool_name}")
+                success = False
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
                 tool_output = f"工具执行失败: {str(e)}"
                 success = False
-                
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": tool_output,
-                })
-                
-                result = await chat_with_tools(messages, tools=tools if tools else None)
-            finally:
-                # 记录工具调用结束时间
-                elapsed = time.perf_counter() - start_time
-                status = "成功" if success else "失败"
-                preview = str(tool_output)[:100].replace("\n", "")
-                logger.info(
-                    f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
-                )
+            
+            # 把模型的工具调用请求加入消息历史
+            messages.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [tool_call],
+            })
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": tool_output,
+            })
+            # 再次调用模型，看是否还需要工具
+            result = await chat_with_tools(messages, tools=tools if tools else None)
+
+            # 记录工具调用结束时间
+            elapsed = time.perf_counter() - start_time
+            status = "成功" if success else "失败"
+            preview = str(tool_output)[:100].replace("\n", "")
+            logger.info(
+                f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
+            )
         # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):
             yield chunk
