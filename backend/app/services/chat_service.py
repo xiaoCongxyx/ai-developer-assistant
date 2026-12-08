@@ -158,7 +158,6 @@ class ChatService:
                         ) or "未找到相关内容"
 
                         # 构建总结消息
-                        from app.providers.llm import chat
                         summary_messages = [
                             {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
                             {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
@@ -413,7 +412,6 @@ class ChatService:
                                 ) or "未找到相关内容"
                                 
                                 # 调用 LLM 对检索结果做总结
-                                from app.providers.llm import chat
                                 # 构建总结消息
                                 summary_messages = [
                                     {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
@@ -568,6 +566,89 @@ class ChatService:
 
             # 再次调用模型，看是否还需要工具
             result = await chat_with_tools(messages, tools=tools if tools else None)
+
+        # ========== 第三步：判断检索结果是否足够 ==========
+        # 如果已经检索过，并且还允许再检索，就让模型判断结果是否足够
+        # 这样可以避免不必要的二次检索，也可以在信息不足时主动补全
+        if need_search and search_count > 0 and search_count < max_search_steps:
+            # 构造判断消息，把当前已有的工具结果给模型看
+            judge_enough_messages = messages + [
+                {
+                    "role": "user",
+                    "content": (
+                        "你是一个检索质量判断助手。\n"
+                        "请根据上面已经检索到的内容，判断是否足够回答用户的问题。\n"
+                        "判断规则：\n"
+                        "- 如果检索结果已经包含回答问题所需的关键信息 → {\"enough\": true}\n"
+                        "- 如果检索结果太少、不相关、或缺少关键信息 → {\"enough\": false}\n"
+                        "只返回 JSON，格式必须是：{\"enough\": true} 或 {\"enough\": false}\n"
+                        "不要输出其他任何内容。"
+                    )
+                }
+            ]
+
+            # 调用模型做质量判断（不传 tools）
+            enough_result = await chat(judge_enough_messages)
+
+            # 解析判断结果，默认认为结果足够（更安全）
+            need_more_search = False
+            try:
+                import re
+                json_match = re.search(r'\{.*\}', enough_result)
+                if json_match:
+                    parsed = json.loads(json_match.group())
+                    # enough=false 时才需要再检索
+                    need_more_search = not parsed.get("enough", True)
+            except Exception:
+                logger.warning("解析检索质量判断失败，默认认为结果足够")
+
+            logger.info(f"检索质量判断 | need_more_search={need_more_search}")
+
+            # 如果需要再检索，强制再调用一次检索工具
+            if need_more_search:
+                result = await chat_with_tools(
+                    messages,
+                    tools=search_tools if search_tools else None,
+                    force_tool="search_knowledge_base",
+                )
+                # 执行这次额外的检索
+                if result.get("tool_calls"):
+                    for tool_call in result["tool_calls"]:
+                        if tool_call.function.name == "search_knowledge_base":
+                            # 解析参数
+                            args = json.loads(tool_call.function.arguments or "{}")
+                            query = args.get("query", message)
+                            
+                            # 执行向量检索
+                            chunks = await self.retrieval_service.search(
+                                db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                            )
+                            
+                            # 整理上下文并总结
+                            tool_result = self.context_builder.build(
+                                query=query, chunks=chunks, max_chunks=5, min_score=0.55
+                            ) or "未找到相关内容"
+                            
+                            # 调用模型对检索结果做总结
+                            summary_messages = [
+                                {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                                {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
+                            ]
+                            tool_output = await chat(summary_messages)
+
+                            # 把工具调用和结果加入消息历史
+                            messages.append({
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [tool_call],
+                            })
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": tool_call.id,
+                                "content": tool_output,
+                            })
+                            search_count += 1
+                            logger.info(f"执行了第二次检索 | search_count={search_count}")
 
         # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):
