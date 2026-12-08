@@ -195,3 +195,53 @@ tool_registry.register(
         func=explain_code,
     )
 )
+
+async def generate_code(requirement: str, language: str = "python") -> str:
+    """
+    根据用户需求生成代码。
+    
+    - 工具函数保持单一职责，只负责调用 LLM 生成代码
+    - 参数做了基本校验，避免空需求
+    - 使用异步函数，方便后续统一超时控制
+    """
+    if not requirement.strip():
+        return "请提供具体的代码需求"
+
+    messages = [
+        {
+            "role": "system",
+            "content": f"你是一个专业的 {language} 代码生成助手。请只返回可运行的代码，不要多余解释。"
+        },
+        {
+            "role": "user",
+            "content": f"请用 {language} 实现以下需求：\n\n{requirement}"
+        }
+    ]
+
+    try:
+        return await chat(messages)
+    except Exception as e:
+        return f"代码生成失败：{str(e)}"
+
+
+tool_registry.register(
+    Tool(
+        name="generate_code",
+        description="当用户要求生成、编写或实现某段代码时，使用此工具。",
+        parameters={
+            "type": "object",
+            "properties": {
+                "requirement": {
+                    "type": "string",
+                    "description": "用户的代码需求描述",
+                },
+                "language": {
+                    "type": "string",
+                    "description": "目标编程语言，如 python、typescript、javascript",
+                },
+            },
+            "required": ["requirement"],
+        },
+        func=generate_code,
+    )
+)

@@ -304,6 +304,23 @@ class ChatService:
                             tool = tool_registry.get("explain_code")
                             # 调用代码解释工具
                             return (tool.func(code=code, language=language) if tool else "工具不存在"), None
+                        # ========== 处理代码生成工具 ==========
+                        elif tool_name == "generate_code":
+                            # 解析模型传来的参数
+                            args = json.loads(tool_call.function.arguments or "{}")
+                            # 获取代码需求
+                            requirement = args.get("requirement", "")
+                            # 获取代码语言
+                            language = args.get("language", "python")
+                            
+                            # 获取工具并调用
+                            tool = tool_registry.get("generate_code")
+                            if not tool:
+                                return "工具不存在", None
+                            
+                            # generate_code 是异步函数，需要 await
+                            result = await tool.func(requirement=requirement, language=language)
+                            return result, None
                         # ========== 处理其他工具 ==========
                         else:
                             tool = tool_registry.get(tool_name)
