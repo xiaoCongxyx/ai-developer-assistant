@@ -234,156 +234,147 @@ class ChatService:
         # 只要模型还要求调用工具，并且没超过最大步数，就继续循环
         while result.get("tool_calls") and step < max_steps:
             step += 1
-            # 处理模型返回的所有工具调用
-            for tool_call in result["tool_calls"]:
+            # ========== 并行执行工具调用 ==========
+            # 当模型一次返回多个 tool_calls 时，并行执行它们，减少总等待时间
+            async def run_single_tool(tool_call):
+                """
+                执行单个工具调用。
+                
+                返回：(tool_call, tool_output, chunks, success)
+                - tool_call: 原始工具调用对象
+                - tool_output: 工具执行结果（字符串）
+                - chunks: 如果是检索工具，返回检索到的片段；否则为 None
+                - success: 是否执行成功
+                """
+                # 记录工具名称
                 tool_name = tool_call.function.name
-
                 # 记录工具调用开始时间
                 start_time = time.perf_counter()
+                # 记录工具调用是否成功
                 success = False
+                # 记录工具输出
                 tool_output = ""
+                # 记录检索结果
+                chunks = None
 
                 try:
+                    # 定义执行工具的异步函数
                     async def execute_tool():
-                        nonlocal retrieval_chunks  # 使用 nonlocal 关键字来修改外部变量
-                        # ========== 处理知识库检索工具 ==========
+                        # nonlocal 让内层函数可以修改外层的 chunks 变量
+                        nonlocal chunks
+                        
+                        # ========== 知识库检索工具 ==========
                         if tool_name == "search_knowledge_base":
                             # 解析模型传来的参数
                             args = json.loads(tool_call.function.arguments or "{}")
                             query = args.get("query", message)
-
-                            # 执行真实的向量检索
+                            
+                            # 执行向量检索
                             chunks = await self.retrieval_service.search(
                                 db, query=query, limit=5, knowledge_base_id=knowledge_base_id
                             )
-                            retrieval_chunks = chunks
-
-                            # 只在第一步返回引用信息给前端
-                            # 后续步骤如果再检索，不再重复返回引用
-                            # if step == 1:
-                            #     references_data = [
-                            #         {
-                            #             "chunk_id": c.chunk_id,
-                            #             "document_name": c.document_name,
-                            #             "knowledge_base_name": c.knowledge_base_name,
-                            #             "chunk_index": c.chunk_index,
-                            #             "score": c.score,
-                            #             "content": c.content,
-                            #         }
-                            #         for c in retrieval_chunks
-                            #     ]
-                            #     yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
-
+                            
                             # 把检索结果整理成上下文
                             tool_result = self.context_builder.build(
-                                query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
+                                query=query, chunks=chunks, max_chunks=5, min_score=0.55
                             ) or "未找到相关内容"
-
-                            # 调用 LLM 对检索结果进行总结
+                            
+                            # 调用 LLM 对检索结果做总结
                             from app.providers.llm import chat
+                            # 构建总结消息
                             summary_messages = [
-                                {
-                                    "role": "system",
-                                    "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"
-                                },
-                                {
-                                    "role": "user",
-                                    "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"
-                                }
+                                {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                                {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
                             ]
-                            # 调用 LLM 做总结
                             return await chat(summary_messages), chunks
-                        # ========== 处理代码解释工具 ==========
+                        
+                        # ========== 代码解释工具 ==========
                         elif tool_name == "explain_code":
-                            # 解析模型传来的参数
                             args = json.loads(tool_call.function.arguments or "{}")
                             code = args.get("code", "")
-                            # 获取代码语言
                             language = args.get("language", "python")
-                            
                             tool = tool_registry.get("explain_code")
-                            # 调用代码解释工具
                             return (tool.func(code=code, language=language) if tool else "工具不存在"), None
-                        # ========== 处理代码生成工具 ==========
+                        
+                        # ========== 代码生成工具 ==========
                         elif tool_name == "generate_code":
-                            # 解析模型传来的参数
                             args = json.loads(tool_call.function.arguments or "{}")
-                            # 获取代码需求
                             requirement = args.get("requirement", "")
-                            # 获取代码语言
                             language = args.get("language", "python")
-                            
-                            # 获取工具并调用
                             tool = tool_registry.get("generate_code")
                             if not tool:
                                 return "工具不存在", None
-                            
-                            # generate_code 是异步函数，需要 await
                             result = await tool.func(requirement=requirement, language=language)
                             return result, None
-                        # ========== 处理其他工具 ==========
+                        
+                        # ========== 其他工具 ==========
                         else:
                             tool = tool_registry.get(tool_name)
                             if not tool:
                                 return "工具不存在", None
                             
-                            # 解析参数（容错处理）
+                            # 解析参数，容错处理
                             raw_args = tool_call.function.arguments or "{}"
                             try:
                                 args = json.loads(raw_args)
                             except json.JSONDecodeError:
-                                logger.warning(f"工具 {tool_name} 参数解析失败，原始参数: {raw_args}")
                                 args = {}
-
-                            # 判断时同步还是异步函数
+                            
+                            # 判断是同步还是异步函数
                             if asyncio.iscoroutinefunction(tool.func):
                                 result = await tool.func(**args)
                             else:
                                 result = tool.func(**args)
-
+                            
                             return str(result), None
-                    
-                    # 正确解包两个返回值
+
+                    # 15 秒超时控制
                     tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
-
-                    # 只在第一步且有检索结果时输出引用
-                    if chunks is not None and step == 1:
-                        # 按 chunk_id 去重，保留第一次出现的结果
-                        # 原因：同一文档片段可能因检索策略被多次命中，展示时只需保留一份
-                        seen_ids = set()
-                        unique_chunks = []
-                        # 遍历检索结果，按 chunk_id 去重
-                        for c in chunks:
-                            if c.chunk_id not in seen_ids:
-                                seen_ids.add(c.chunk_id)
-                                unique_chunks.append(c)
-
-                        references_data = [
-                            {
-                                "chunk_id": c.chunk_id,
-                                "document_name": c.document_name,
-                                "knowledge_base_name": c.knowledge_base_name,
-                                "chunk_index": c.chunk_index,
-                                "score": c.score,
-                                "content": c.content,
-                            }
-                            for c in unique_chunks
-                        ]
-                        # 输出引用信息给前端
-                        yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n" # 确保输出的是UTF-8编码的JSON字符串
-
                     success = True
+                    
                 except asyncio.TimeoutError:
                     tool_output = "工具调用超时（超过 15 秒），请稍后重试或换一种方式提问。"
                     logger.warning(f"工具调用超时 | {tool_name} | 超过 15 秒")
                     success = False
                 except Exception as e:
                     logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
-                    # 对用户友好的错误信息，不暴露内部异常细节
                     tool_output = f"工具 {tool_name} 暂时无法使用，请换一种方式提问。"
                     success = False
-            
-                # 把模型的工具调用请求加入消息历史
+
+                # ========== 记录结构化日志 ==========
+                elapsed = time.perf_counter() - start_time
+                status = "成功" if success else "失败"
+                preview = str(tool_output)[:100].replace("\n", " ")
+
+                logger.info(
+                    "tool_call | name=%s | status=%s | elapsed=%.3fs | args=%s | preview=%s",
+                    tool_name,
+                    status,
+                    elapsed,
+                    tool_call.function.arguments or "{}",
+                    preview,
+                )
+
+                return tool_call, tool_output, chunks, success
+
+            # ========== 并行执行所有工具 ==========
+            # asyncio.gather 会同时启动多个协程，等全部完成后返回结果
+            # return_exceptions=True 保证单个工具失败不影响其他工具
+            results = await asyncio.gather(
+                *[run_single_tool(tc) for tc in result["tool_calls"]], # 并行执行所有工具
+                return_exceptions=True
+            )
+
+            # ========== 把结果写回消息历史 ==========
+            for item in results:
+                # 如果某个工具抛异常，跳过它
+                if isinstance(item, Exception):
+                    logger.error(f"工具执行异常: {item}")
+                    continue
+                
+                tool_call, tool_output, chunks, success = item
+                
+                # 把工具调用请求和结果加入消息历史
                 messages.append({
                     "role": "assistant",
                     "content": None,
@@ -395,23 +386,32 @@ class ChatService:
                     "content": tool_output,
                 })
 
-                # 记录工具调用结束时间
-                elapsed = time.perf_counter() - start_time
-                status = "成功" if success else "失败"
-                preview = str(tool_output)[:100].replace("\n", "")
+                # 只在第一步且有检索结果时，输出引用给前端
+                if chunks is not None and step == 1:
+                    # 按 chunk_id 去重
+                    seen_ids = set()
+                    unique_chunks = []
+                    for c in chunks:
+                        if c.chunk_id not in seen_ids:
+                            seen_ids.add(c.chunk_id)
+                            unique_chunks.append(c)
+                    
+                    references_data = [
+                        {
+                            "chunk_id": c.chunk_id,
+                            "document_name": c.document_name,
+                            "knowledge_base_name": c.knowledge_base_name,
+                            "chunk_index": c.chunk_index,
+                            "score": c.score,
+                            "content": c.content,
+                        }
+                        for c in unique_chunks
+                    ]
+                    yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
 
-                # 结构化日志：方便排查和面试讲解
-                logger.info(
-                    "tool_call | name=%s | status=%s | elapsed=%.3fs | args=%s | preview=%s",
-                    tool_name,
-                    status,
-                    elapsed,
-                    tool_call.function.arguments or "{}",
-                    preview,
-                )
+            # 再次调用模型，看是否还需要工具
+            result = await chat_with_tools(messages, tools=tools if tools else None)
 
-                # 再次调用模型，看是否还需要工具
-                result = await chat_with_tools(messages, tools=tools if tools else None)
         # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):
             yield chunk
