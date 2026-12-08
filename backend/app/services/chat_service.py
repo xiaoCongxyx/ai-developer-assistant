@@ -246,20 +246,75 @@ class ChatService:
             rag_context=empty_context,
         )
 
+        # =======  原有工具调用流程 ==========
         # 第一次调用模型，获取工具调用
+        # tools = tool_registry.list_tools()
+        # # 调用模型，获取工具调用
+        # result = await chat_with_tools(
+        #     messages,
+        #     tools=tools if tools else None,
+        #     # 临时保留，后续可配置
+        #     force_tool=None,
+        #     # force_tool="search_knowledge_base" if force_search else None,
+        # )
+
+        # ========== 第一步：判断是否需要检索知识库 ==========
+        # 单独调用一次模型，只做判断，不给工具
+        # 这样可以把「决策」和「执行」分开，更可控
+        # 构建判断消息
+        judge_messages = messages + [
+            {
+                "role": "user",
+                "content": (
+                    "你是一个知识库检索判断助手。\n"
+                    "请判断用户的问题是否需要查询知识库来回答。\n"
+                    "判断规则：\n"
+                    "- 如果问题涉及技术知识、编程概念、项目文档、具体知识点，需要检索 → true\n"
+                    "- 如果是日常闲聊、问候、时间查询、简单计算，不需要检索 → false\n"
+                    "只返回 JSON，格式必须是：{\"need_search\": true} 或 {\"need_search\": false}\n"
+                    "不要输出其他任何内容。"
+                )
+            }
+        ]
+
+        # 调用模型做判断（不传 tools）
+        judge_result = await chat(judge_messages)
+
+        # 解析判断结果，默认不检索（更安全）
+        need_search = False
+        try:
+            # 尝试提取 JSON 
+            import re
+            # 使用正则表达式提取 JSON 字符串
+            json_match = re.search(r'\{.*\}', judge_result)
+            if json_match:
+                # 解析 JSON 字符串
+                parsed = json.loads(json_match.group())
+                # 获取 need_search 字段，默认不检索
+                need_search = parsed.get("need_search", False)
+        except Exception:
+            # 解析失败时，默认不检索
+            logger.warning("解析检索判断结果失败，默认不检索")
+
+        logger.info(f"检索判断结果 | need_search={need_search}")
+
+        # ========== 第二步：根据判断结果决定是否进入工具调用 ==========
         tools = tool_registry.list_tools()
-        # 调用模型，获取工具调用
-        result = await chat_with_tools(
-            messages,
-            tools=tools if tools else None,
-            # 临时保留，后续可配置
-            force_tool=None,
-            # force_tool="search_knowledge_base" if force_search else None,
-        )
+
+        if need_search:
+            # 需要检索，走原来的工具调用流程，并强制先检索
+            result = await chat_with_tools(
+                messages,
+                tools=tools if tools else None,
+                force_tool="search_knowledge_base",
+            )
+        else:
+            # 不需要检索，直接让模型回答（不给工具）
+            result = {"tool_calls": None, "content": None}
+
 
         # 存储检索到的文档片段，用于返回引用
-        retrieval_chunks = []
-
+        # retrieval_chunks = []
         # 最多执行 3 步工具调用，防止模型陷入无限循环
         max_steps = 3
         step = 0
