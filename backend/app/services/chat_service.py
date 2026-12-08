@@ -107,95 +107,103 @@ class ChatService:
         messages = self.prompt_builder.build_rag_messages(
             system_prompt=default_prompt.content,
             history=history,
-            rag_context=empty_context  # 先不带RAG上下文
+            rag_context=empty_context
         )
 
-        # 第一次调用模型，获取工具调用
+        # ========== 第一步：判断是否需要检索知识库 ==========
+        judge_messages = messages + [
+            {
+                "role": "user",
+                "content": (
+                    "你是一个知识库检索判断助手。\n"
+                    "请判断用户的问题是否需要查询知识库来回答。\n"
+                    "判断规则：\n"
+                    "- 如果问题涉及技术知识、编程概念、项目文档、具体知识点，需要检索 → true\n"
+                    "- 如果是日常闲聊、问候、时间查询、简单计算，不需要检索 → false\n"
+                    "只返回 JSON，格式必须是：{\"need_search\": true} 或 {\"need_search\": false}\n"
+                    "不要输出其他任何内容。"
+                )
+            }
+        ]
+
+        judge_result = await chat(judge_messages)
+
+        need_search = False
+        try:
+            import re
+            json_match = re.search(r'\{.*\}', judge_result)
+            if json_match:
+                parsed = json.loads(json_match.group())
+                need_search = parsed.get("need_search", False)
+        except Exception:
+            logger.warning("解析检索判断结果失败，默认不检索")
+
+        logger.info(f"检索判断结果 | need_search={need_search}")
+
+        # ========== 第二步：根据判断结果决定是否进入工具调用 ==========
         tools = tool_registry.list_tools()
-        result = await chat_with_tools(
-            messages,
-            tools=tools if tools else None,
-            force_tool="search_knowledge_base" if force_search else None,
-        )
+        search_tools = [t for t in tools if t["function"]["name"] == "search_knowledge_base"]
 
-        # 初始化检索结果
+        if need_search:
+            result = await chat_with_tools(
+                messages,
+                tools=search_tools if search_tools else None,
+                force_tool="search_knowledge_base",
+            )
+            max_search_steps = 2
+        else:
+            result = {"tool_calls": None, "content": None}
+            max_search_steps = 0
+
+        search_count = 0
         retrieval_chunks = []
-
-        # 最大步骤数
         max_steps = 3
-        # 当前步骤
         step = 0
 
-        # 如果模型要求调用工具，且步骤数小于最大步骤数，则继续调用工具
         while result.get("tool_calls") and step < max_steps:
             step += 1
+
+            if need_search:
+                is_search = any(
+                    tc.function.name == "search_knowledge_base"
+                    for tc in result["tool_calls"]
+                )
+                if is_search:
+                    if search_count >= max_search_steps:
+                        logger.info("已达到最大检索次数，停止继续检索")
+                        break
+                    search_count += 1
+
+            # 简化版：只处理第一个工具调用（非流式暂不做并行）
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
-
-            # 记录工具调用开始时间
-            start_time = time.perf_counter()
-            # 记录工具调用是否成功
-            success = False
-            # 记录工具输出
             tool_output = ""
+            chunks = None
 
             try:
-                async def execute_tool():
-                    # 记录检索结果
-                    nonlocal retrieval_chunks  # 使用 nonlocal 关键字来修改外部变量
-                    if tool_name == "search_knowledge_base":
-                        args = json.loads(tool_call.function.arguments or "{}")
-                        query = args.get("query", message)
-
-                        # 执行真实检索
-                        retrieval_chunks = await self.retrieval_service.search(
-                            db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                        )
-
-                        # 把检索结果格式化成工具返回值
-                        tool_result = self.context_builder.build(
-                            query=query, chunks=retrieval_chunks, max_chunks=5, min_score=0.55
-                        ) or "未找到相关内容"
-
-                        # 构建总结消息
-                        summary_messages = [
-                            {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                            {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                        ]
-                        # 调用 LLM 做总结 
-                        return await chat(summary_messages)
-
-                    # ========== 处理代码解释工具 ==========
-                    elif tool_name == "explain_code":
-                        import json
-                        # 解析模型传来的参数
-                        args = json.loads(tool_call.function.arguments or "{}")
-                        code = args.get("code", "")
-                        # 获取代码语言
-                        language = args.get("language", "python")
-                        # 获取代码解释工具
-                        tool = tool_registry.get("explain_code")
-                        # 调用代码解释工具
-                        return tool.func(code=code, language=language) if tool else "工具不存在"
-                    else:
-                        # 获取工具
-                        tool = tool_registry.get(tool_name)
-                        return tool.func() if tool else "工具不存在"
-                # 15 秒超时 使用 asyncio.wait_for 等待工具调用完成，如果超时则抛出 TimeoutError
-                tool_output = await asyncio.wait_for(execute_tool(), timeout=15.0)
-                success = True
-                
-            except asyncio.TimeoutError:
-                tool_output = "工具调用超时，请稍后重试或换一种方式回答。"
-                logger.warning(f"工具调用超时 | {tool_name}")
-                success = False
+                if tool_name == "search_knowledge_base":
+                    args = json.loads(tool_call.function.arguments or "{}")
+                    query = args.get("query", message)
+                    chunks = await self.retrieval_service.search(
+                        db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                    )
+                    tool_result = self.context_builder.build(
+                        query=query, chunks=chunks, max_chunks=5, min_score=0.55
+                    ) or "未找到相关内容"
+                    summary_messages = [
+                        {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                        {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
+                    ]
+                    tool_output = await chat(summary_messages)
+                    if step == 1 and chunks:
+                        retrieval_chunks = chunks
+                else:
+                    tool = tool_registry.get(tool_name)
+                    tool_output = tool.func() if tool else "工具不存在"
             except Exception as e:
-                logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
+                logger.error(f"工具 {tool_name} 执行失败: {e}")
                 tool_output = f"工具执行失败: {str(e)}"
-                # 记录工具调用失败
-                success = False
 
-            # 无论成功失败，都把结果加入消息
             messages.append({
                 "role": "assistant",
                 "content": None,
@@ -204,19 +212,79 @@ class ChatService:
             messages.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,
-                "content": str(tool_output),
+                "content": tool_output,
             })
 
-            # 再次调用模型
             result = await chat_with_tools(messages, tools=tools if tools else None)
 
-            # 记录日志
-            elapsed = time.perf_counter() - start_time
-            status = "成功" if success else "失败"
-            preview = str(tool_output)[:100].replace("\n", " ")  # 结果预览，只显示前100个字符，换行符替换为空格
-            logger.info(
-                f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
-            )
+        # ========== 第三步：判断检索结果是否足够 ==========
+        if need_search and search_count > 0 and search_count < max_search_steps:
+            judge_enough_messages = messages + [
+                {
+                    "role": "user",
+                    "content": (
+                        "你是一个检索质量判断助手。\n"
+                        "请根据上面已经检索到的内容，判断是否足够回答用户的问题。\n"
+                        "判断规则：\n"
+                        "- 如果检索结果已经包含回答问题所需的关键信息 → {\"enough\": true}\n"
+                        "- 如果检索结果太少、不相关、或缺少关键信息 → {\"enough\": false}\n"
+                        "只返回 JSON，格式必须是：{\"enough\": true} 或 {\"enough\": false}\n"
+                        "不要输出其他任何内容。"
+                    )
+                }
+            ]
+
+            enough_result = await chat(judge_enough_messages)
+            need_more_search = False
+            try:
+                import re
+                json_match = re.search(r'\{.*\}', enough_result)
+                if json_match:
+                    parsed = json.loads(json_match.group())
+                    need_more_search = not parsed.get("enough", True)
+            except Exception:
+                logger.warning("解析检索质量判断失败，默认认为结果足够")
+
+            logger.info(f"检索质量判断 | need_more_search={need_more_search}")
+
+            if need_more_search:
+                result = await chat_with_tools(
+                    messages,
+                    tools=search_tools if search_tools else None,
+                    force_tool="search_knowledge_base",
+                )
+                if result.get("tool_calls"):
+                    tool_call = result["tool_calls"][0]
+                    args = json.loads(tool_call.function.arguments or "{}")
+                    query = args.get("query", message)
+                    chunks = await self.retrieval_service.search(
+                        db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                    )
+                    tool_result = self.context_builder.build(
+                        query=query, chunks=chunks, max_chunks=5, min_score=0.55
+                    ) or "未找到相关内容"
+                    summary_messages = [
+                        {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                        {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
+                    ]
+                    tool_output = await chat(summary_messages)
+                    messages.append({
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [tool_call],
+                    })
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": tool_output,
+                    })
+                    search_count += 1
+                    if chunks:
+                        retrieval_chunks = chunks
+
+        # 最终生成回答
+        final_result = await chat(messages)
+        return final_result, retrieval_chunks
 
     async def chat_stream(
         self, 
