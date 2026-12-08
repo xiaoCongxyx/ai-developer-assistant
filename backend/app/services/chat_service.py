@@ -300,19 +300,25 @@ class ChatService:
 
         # ========== 第二步：根据判断结果决定是否进入工具调用 ==========
         tools = tool_registry.list_tools()
+        # 需要检索时，只允许调用检索工具，限制工具范围
+        search_tools = [t for t in tools if t["function"]["name"] == "search_knowledge_base"] 
 
         if need_search:
-            # 需要检索时，只允许调用检索工具，限制工具范围
-            search_tools = [t for t in tools if t["function"]["name"] == "search_knowledge_base"]
+            # 需要检索，强制先检索一次
             result = await chat_with_tools(
                 messages,
                 tools=search_tools if search_tools else None,
                 force_tool="search_knowledge_base",
             )
+            # 允许最多再检索 2 次
+            max_search_steps = 2
         else:
             # 不需要检索，直接让模型回答（不给工具）
             result = {"tool_calls": None, "content": None}
+            max_search_steps = 0
 
+        # 记录已执行的检索次数
+        search_count = 0
 
         # 存储检索到的文档片段，用于返回引用
         # retrieval_chunks = []
@@ -320,9 +326,25 @@ class ChatService:
         max_steps = 3
         step = 0
 
-        # 只要模型还要求调用工具，并且没超过最大步数，就继续循环
+        # 只要模型还要求调用工具，并且检索次数没超过限制，就继续循环
         while result.get("tool_calls") and step < max_steps:
+            # 步数控制
             step += 1
+
+            # 检索次数控制
+            if need_search:
+                # 判断是否需要检索
+                is_search = any(
+                    tc.function.name == "search_knowledge_base" 
+                    for tc in result["tool_calls"]
+                )
+                # 如果需要检索，则继续检索
+                if is_search:
+                    if search_count >= max_search_steps:
+                        logger.info("已达到最大检索次数，停止继续检索")
+                        break
+                    search_count += 1
+
             # ========== 并行执行工具调用 ==========
             # 当模型一次返回多个 tool_calls 时，并行执行它们，减少总等待时间
             async def run_single_tool(tool_call):
