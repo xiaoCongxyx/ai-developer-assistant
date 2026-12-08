@@ -305,96 +305,120 @@ class ChatService:
                         # 返回工具调用、缓存结果、检索结果、成功标志
                         return tool_call, cached, None, True
 
-                try:
-                    # 定义执行工具的异步函数
-                    async def execute_tool():
-                        # nonlocal 让内层函数可以修改外层的 chunks 变量
-                        nonlocal chunks
-                        
-                        # ========== 知识库检索工具 ==========
-                        if tool_name == "search_knowledge_base":
-                            # 解析模型传来的参数
-                            args = json.loads(tool_call.function.arguments or "{}")
-                            query = args.get("query", message)
+                # ========== 工具执行（带重试） ==========
+                # 最多重试 1 次（总共最多执行 2 次）
+                # 只对超时和临时异常进行重试，避免对确定性错误（如参数错误）做无意义重试
+                max_retries = 1
+                retry_count = 0
+
+                while retry_count <= max_retries:
+                    try:
+                        # 定义执行工具的异步函数
+                        async def execute_tool():
+                            # nonlocal 让内层函数可以修改外层的 chunks 变量
+                            nonlocal chunks
                             
-                            # 执行向量检索
-                            chunks = await self.retrieval_service.search(
-                                db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                            )
+                            # ========== 知识库检索工具 ==========
+                            if tool_name == "search_knowledge_base":
+                                # 解析模型传来的参数
+                                args = json.loads(tool_call.function.arguments or "{}")
+                                query = args.get("query", message)
+                                
+                                # 执行向量检索
+                                chunks = await self.retrieval_service.search(
+                                    db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                                )
+                                
+                                # 把检索结果整理成上下文
+                                tool_result = self.context_builder.build(
+                                    query=query, chunks=chunks, max_chunks=5, min_score=0.55
+                                ) or "未找到相关内容"
+                                
+                                # 调用 LLM 对检索结果做总结
+                                from app.providers.llm import chat
+                                # 构建总结消息
+                                summary_messages = [
+                                    {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
+                                    {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
+                                ]
+                                return await chat(summary_messages), chunks
                             
-                            # 把检索结果整理成上下文
-                            tool_result = self.context_builder.build(
-                                query=query, chunks=chunks, max_chunks=5, min_score=0.55
-                            ) or "未找到相关内容"
+                            # ========== 代码解释工具 ==========
+                            elif tool_name == "explain_code":
+                                args = json.loads(tool_call.function.arguments or "{}")
+                                code = args.get("code", "")
+                                language = args.get("language", "python")
+                                tool = tool_registry.get("explain_code")
+                                return (tool.func(code=code, language=language) if tool else "工具不存在"), None
                             
-                            # 调用 LLM 对检索结果做总结
-                            from app.providers.llm import chat
-                            # 构建总结消息
-                            summary_messages = [
-                                {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                                {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                            ]
-                            return await chat(summary_messages), chunks
-                        
-                        # ========== 代码解释工具 ==========
-                        elif tool_name == "explain_code":
-                            args = json.loads(tool_call.function.arguments or "{}")
-                            code = args.get("code", "")
-                            language = args.get("language", "python")
-                            tool = tool_registry.get("explain_code")
-                            return (tool.func(code=code, language=language) if tool else "工具不存在"), None
-                        
-                        # ========== 代码生成工具 ==========
-                        elif tool_name == "generate_code":
-                            args = json.loads(tool_call.function.arguments or "{}")
-                            requirement = args.get("requirement", "")
-                            language = args.get("language", "python")
-                            tool = tool_registry.get("generate_code")
-                            if not tool:
-                                return "工具不存在", None
-                            result = await tool.func(requirement=requirement, language=language)
-                            return result, None
-                        
-                        # ========== 其他工具 ==========
-                        else:
-                            tool = tool_registry.get(tool_name)
-                            if not tool:
-                                return "工具不存在", None
+                            # ========== 代码生成工具 ==========
+                            elif tool_name == "generate_code":
+                                args = json.loads(tool_call.function.arguments or "{}")
+                                requirement = args.get("requirement", "")
+                                language = args.get("language", "python")
+                                tool = tool_registry.get("generate_code")
+                                if not tool:
+                                    return "工具不存在", None
+                                result = await tool.func(requirement=requirement, language=language)
+                                return result, None
                             
-                            # 解析参数，容错处理
-                            raw_args = tool_call.function.arguments or "{}"
-                            try:
-                                args = json.loads(raw_args)
-                            except json.JSONDecodeError:
-                                args = {}
-                            
-                            # 判断是同步还是异步函数
-                            if asyncio.iscoroutinefunction(tool.func):
-                                result = await tool.func(**args)
+                            # ========== 其他工具 ==========
                             else:
-                                result = tool.func(**args)
-                            
-                            return str(result), None
+                                tool = tool_registry.get(tool_name)
+                                if not tool:
+                                    return "工具不存在", None
+                                
+                                # 解析参数，容错处理
+                                raw_args = tool_call.function.arguments or "{}"
+                                try:
+                                    args = json.loads(raw_args)
+                                except json.JSONDecodeError:
+                                    args = {}
+                                
+                                # 判断是同步还是异步函数
+                                if asyncio.iscoroutinefunction(tool.func):
+                                    result = await tool.func(**args)
+                                else:
+                                    result = tool.func(**args)
+                                
+                                return str(result), None
 
-                    # 15 秒超时控制
-                    tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
-                    success = True
+                        # 15 秒超时控制
+                        tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
+                        success = True
 
-                    # 写入缓存（只对可缓存工具）
-                    if tool_name in cacheable_tools:
-                        _set_cached_result(tool_name, arguments, tool_output)
-                
-                # ========== 超时处理 ==========
-                except asyncio.TimeoutError:
-                    tool_output = "工具调用超时（超过 15 秒），请稍后重试或换一种方式提问。"
-                    logger.warning(f"工具调用超时 | {tool_name} | 超过 15 秒")
-                    success = False   
+                        # 写入缓存（只对可缓存工具）
+                        if tool_name in cacheable_tools:
+                            _set_cached_result(tool_name, arguments, tool_output)
+                        
+                        # 执行成功，跳出重试循环
+                        break
 
-                # ========== 异常处理 ==========
-                except Exception as e:
-                    logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
-                    tool_output = f"工具 {tool_name} 暂时无法使用，请换一种方式提问。"
-                    success = False   
+                    # ========== 超时处理 ==========
+                    except asyncio.TimeoutError:
+                        retry_count += 1
+                        # 如果已经达到最大重试次数，则最终失败
+                        if retry_count > max_retries:
+                            tool_output = "工具调用超时（超过 15 秒），请稍后重试或换一种方式提问。"
+                            logger.warning(f"工具调用超时 | {tool_name} | 超过 15 秒")
+                            success = False
+                        else:
+                            # 还可以重试，记录日志后继续循环
+                            logger.warning(f"工具调用超时，准备重试 | {tool_name} | 第 {retry_count} 次")
+                            continue
+
+                    # ========== 异常处理 ==========
+                    except Exception as e:
+                        retry_count += 1
+                        # 如果已经达到最大重试次数，则最终失败
+                        if retry_count > max_retries:
+                            logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
+                            tool_output = f"工具 {tool_name} 暂时无法使用，请换一种方式提问。"
+                            success = False
+                        else:
+                            # 还可以重试，记录日志后继续循环
+                            logger.warning(f"工具调用失败，准备重试 | {tool_name} | 第 {retry_count} 次 | error={e}")
+                            continue
 
                 # ========== 记录结构化日志 ==========
                 elapsed = time.perf_counter() - start_time
