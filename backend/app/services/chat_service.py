@@ -399,8 +399,15 @@ class ChatService:
                 elapsed = time.perf_counter() - start_time
                 status = "成功" if success else "失败"
                 preview = str(tool_output)[:100].replace("\n", "")
+
+                # 结构化日志：方便排查和面试讲解
                 logger.info(
-                    f"工具调用 | {tool_name} | {status} | 耗时 {elapsed:.3f}s | 结果预览: {preview}"
+                    "tool_call | name=%s | status=%s | elapsed=%.3fs | args=%s | preview=%s",
+                    tool_name,
+                    status,
+                    elapsed,
+                    tool_call.function.arguments or "{}",
+                    preview,
                 )
 
                 # 再次调用模型，看是否还需要工具
