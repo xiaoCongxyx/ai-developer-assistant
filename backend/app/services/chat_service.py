@@ -17,6 +17,39 @@ import json
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# ========== 工具调用结果缓存 ==========
+# 简单内存缓存：key = 工具名 + 参数，value = (结果, 过期时间)
+# 适合结果短期不变的工具，比如 get_current_time、get_weather
+_tool_cache: dict[str, tuple[str, float]] = {}
+_CACHE_TTL = 60  # 缓存有效期：60 秒
+
+def _get_cache_key(tool_name: str, args: str) -> str:
+    """
+    生成缓存 key。
+    使用工具名和参数 JSON 字符串作为 key。
+    """
+    return f"{tool_name}:{args}"
+
+def _get_cached_result(tool_name: str, args: str) -> str | None:
+    """获取缓存结果，过期返回 None"""
+    key = _get_cache_key(tool_name, args)
+    if key in _tool_cache:
+        # 获取缓存结果和过期时间
+        result, expire_time = _tool_cache[key]
+        # 如果未过期，返回结果
+        if time.time() < expire_time:
+            return result
+        else:
+            # 过期删除
+            del _tool_cache[key]
+    return None
+
+def _set_cached_result(tool_name: str, args: str, result: str) -> None:
+    """写入缓存"""
+    key = _get_cache_key(tool_name, args)
+    _tool_cache[key] = (result, time.time() + _CACHE_TTL)
+
+
 class ChatService:
     """
     AI Developer Assistant 聊天业务服务。
@@ -257,6 +290,21 @@ class ChatService:
                 # 记录检索结果
                 chunks = None
 
+                # ========== 检查缓存 ==========
+                # 只对结果短期不变的工具使用缓存
+                cacheable_tools = {"get_current_time", "get_weather"}
+                arguments = tool_call.function.arguments or "{}"
+                # 如果工具在缓存able_tools中，则检查缓存
+                if tool_name in cacheable_tools:
+                    # 获取缓存结果
+                    cached = _get_cached_result(tool_name, arguments)
+                    # 如果缓存结果不为空，则返回缓存结果
+                    if cached is not None:
+                        # 记录日志
+                        logger.info(f"工具调用命中缓存 | {tool_name}")
+                        # 返回工具调用、缓存结果、检索结果、成功标志
+                        return tool_call, cached, None, True
+
                 try:
                     # 定义执行工具的异步函数
                     async def execute_tool():
@@ -331,15 +379,22 @@ class ChatService:
                     # 15 秒超时控制
                     tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
                     success = True
-                    
+
+                    # 写入缓存（只对可缓存工具）
+                    if tool_name in cacheable_tools:
+                        _set_cached_result(tool_name, arguments, tool_output)
+                
+                # ========== 超时处理 ==========
                 except asyncio.TimeoutError:
                     tool_output = "工具调用超时（超过 15 秒），请稍后重试或换一种方式提问。"
                     logger.warning(f"工具调用超时 | {tool_name} | 超过 15 秒")
-                    success = False
+                    success = False   
+
+                # ========== 异常处理 ==========
                 except Exception as e:
                     logger.error(f"工具 {tool_name} 执行失败: {e}", exc_info=True)
                     tool_output = f"工具 {tool_name} 暂时无法使用，请换一种方式提问。"
-                    success = False
+                    success = False   
 
                 # ========== 记录结构化日志 ==========
                 elapsed = time.perf_counter() - start_time
