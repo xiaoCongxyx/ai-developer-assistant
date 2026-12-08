@@ -74,9 +74,95 @@ class ChatService:
         context_builder: ContextBuilder,
         prompt_builder: PromptBuilder
     ) -> None:
+        """
+        ChatService 的初始化方法。
+        Args:
+            retrieval_service: 检索服务。
+            context_builder: 上下文构建服务。
+            prompt_builder: 提示词构建服务。
+        """
         self.retrieval_service = retrieval_service
         self.context_builder = context_builder
         self.prompt_builder = prompt_builder
+
+    async def _judge_need_search(self, messages: list) -> bool:
+        """
+        判断用户问题是否需要检索知识库。
+        单独调用一次模型，只做判断，不给工具。
+        这样可以把「决策」和「执行」分开，更可控。
+        """
+        # 构建判断消息
+        judge_messages = messages + [
+            {
+                "role": "user",
+                "content": (
+                    "你是一个知识库检索判断助手。\n"
+                    "请判断用户的问题是否需要查询知识库来回答。\n"
+                    "判断规则：\n"
+                    "- 如果问题涉及技术知识、编程概念、项目文档、具体知识点，需要检索 → true\n"
+                    "- 如果是日常闲聊、问候、时间查询、简单计算，不需要检索 → false\n"
+                    "只返回 JSON，格式必须是：{\"need_search\": true} 或 {\"need_search\": false}\n"
+                    "不要输出其他任何内容。"
+                )
+            }
+        ]
+
+        # 调用模型做判断（不传 tools）
+        judge_result = await chat(judge_messages)
+
+        # 解析判断结果，默认不检索（更安全）
+        need_search = False
+        try:
+            # 尝试提取 JSON 
+            import re
+            # 使用正则表达式提取 JSON 字符串
+            json_match = re.search(r'\{.*\}', judge_result)
+            if json_match:
+                # 解析 JSON 字符串
+                parsed = json.loads(json_match.group())
+                # 获取 need_search 字段，默认不检索
+                need_search = parsed.get("need_search", False)
+        except Exception:
+            # 解析失败时，默认不检索
+            logger.warning("解析检索判断结果失败，默认不检索")
+
+        logger.info(f"检索判断结果 | need_search={need_search}")
+        return need_search
+
+    async def _judge_search_enough(self, messages: list) -> bool:
+        """
+        判断当前检索结果是否足够回答问题。
+        """
+        judge_enough_messages = messages + [
+            {
+                "role": "user",
+                "content": (
+                    "你是一个检索质量判断助手。\n"
+                    "请根据上面已经检索到的内容，判断是否足够回答用户的问题。\n"
+                    "判断规则：\n"
+                    "- 如果检索结果已经包含回答问题所需的关键信息 → {\"enough\": true}\n"
+                    "- 如果检索结果太少、不相关、或缺少关键信息 → {\"enough\": false}\n"
+                    "只返回 JSON，格式必须是：{\"enough\": true} 或 {\"enough\": false}\n"
+                    "不要输出其他任何内容。"
+                )
+            }
+        ]
+
+        enough_result = await chat(judge_enough_messages)
+        enough = True
+        try:
+            import re
+            json_match = re.search(r'\{.*\}', enough_result)
+            if json_match:
+                parsed = json.loads(json_match.group())
+                enough = parsed.get("enough", True)
+        except Exception:
+            logger.warning("解析检索质量判断失败，默认认为结果足够")
+
+        logger.info(f"检索质量判断 | enough={enough}")
+        return enough
+
+
 
     async def chat(
         self,
@@ -111,34 +197,8 @@ class ChatService:
         )
 
         # ========== 第一步：判断是否需要检索知识库 ==========
-        judge_messages = messages + [
-            {
-                "role": "user",
-                "content": (
-                    "你是一个知识库检索判断助手。\n"
-                    "请判断用户的问题是否需要查询知识库来回答。\n"
-                    "判断规则：\n"
-                    "- 如果问题涉及技术知识、编程概念、项目文档、具体知识点，需要检索 → true\n"
-                    "- 如果是日常闲聊、问候、时间查询、简单计算，不需要检索 → false\n"
-                    "只返回 JSON，格式必须是：{\"need_search\": true} 或 {\"need_search\": false}\n"
-                    "不要输出其他任何内容。"
-                )
-            }
-        ]
-
-        judge_result = await chat(judge_messages)
-
-        need_search = False
-        try:
-            import re
-            json_match = re.search(r'\{.*\}', judge_result)
-            if json_match:
-                parsed = json.loads(json_match.group())
-                need_search = parsed.get("need_search", False)
-        except Exception:
-            logger.warning("解析检索判断结果失败，默认不检索")
-
-        logger.info(f"检索判断结果 | need_search={need_search}")
+        # 调用独立方法做判断，避免和 chat_stream 重复代码
+        need_search = await self._judge_need_search(messages)
 
         # ========== 第二步：根据判断结果决定是否进入工具调用 ==========
         tools = tool_registry.list_tools()
@@ -218,36 +278,11 @@ class ChatService:
             result = await chat_with_tools(messages, tools=tools if tools else None)
 
         # ========== 第三步：判断检索结果是否足够 ==========
+        # 调用独立方法判断，避免重复代码
         if need_search and search_count > 0 and search_count < max_search_steps:
-            judge_enough_messages = messages + [
-                {
-                    "role": "user",
-                    "content": (
-                        "你是一个检索质量判断助手。\n"
-                        "请根据上面已经检索到的内容，判断是否足够回答用户的问题。\n"
-                        "判断规则：\n"
-                        "- 如果检索结果已经包含回答问题所需的关键信息 → {\"enough\": true}\n"
-                        "- 如果检索结果太少、不相关、或缺少关键信息 → {\"enough\": false}\n"
-                        "只返回 JSON，格式必须是：{\"enough\": true} 或 {\"enough\": false}\n"
-                        "不要输出其他任何内容。"
-                    )
-                }
-            ]
-
-            enough_result = await chat(judge_enough_messages)
-            need_more_search = False
-            try:
-                import re
-                json_match = re.search(r'\{.*\}', enough_result)
-                if json_match:
-                    parsed = json.loads(json_match.group())
-                    need_more_search = not parsed.get("enough", True)
-            except Exception:
-                logger.warning("解析检索质量判断失败，默认认为结果足够")
-
-            logger.info(f"检索质量判断 | need_more_search={need_more_search}")
-
-            if need_more_search:
+            enough = await self._judge_search_enough(messages)
+            if not enough:
+                # 结果不够，再强制检索一次
                 result = await chat_with_tools(
                     messages,
                     tools=search_tools if search_tools else None,
@@ -313,57 +348,9 @@ class ChatService:
             rag_context=empty_context,
         )
 
-        # =======  原有工具调用流程 ==========
-        # 第一次调用模型，获取工具调用
-        # tools = tool_registry.list_tools()
-        # # 调用模型，获取工具调用
-        # result = await chat_with_tools(
-        #     messages,
-        #     tools=tools if tools else None,
-        #     # 临时保留，后续可配置
-        #     force_tool=None,
-        #     # force_tool="search_knowledge_base" if force_search else None,
-        # )
-
         # ========== 第一步：判断是否需要检索知识库 ==========
-        # 单独调用一次模型，只做判断，不给工具
-        # 这样可以把「决策」和「执行」分开，更可控
-        # 构建判断消息
-        judge_messages = messages + [
-            {
-                "role": "user",
-                "content": (
-                    "你是一个知识库检索判断助手。\n"
-                    "请判断用户的问题是否需要查询知识库来回答。\n"
-                    "判断规则：\n"
-                    "- 如果问题涉及技术知识、编程概念、项目文档、具体知识点，需要检索 → true\n"
-                    "- 如果是日常闲聊、问候、时间查询、简单计算，不需要检索 → false\n"
-                    "只返回 JSON，格式必须是：{\"need_search\": true} 或 {\"need_search\": false}\n"
-                    "不要输出其他任何内容。"
-                )
-            }
-        ]
-
-        # 调用模型做判断（不传 tools）
-        judge_result = await chat(judge_messages)
-
-        # 解析判断结果，默认不检索（更安全）
-        need_search = False
-        try:
-            # 尝试提取 JSON 
-            import re
-            # 使用正则表达式提取 JSON 字符串
-            json_match = re.search(r'\{.*\}', judge_result)
-            if json_match:
-                # 解析 JSON 字符串
-                parsed = json.loads(json_match.group())
-                # 获取 need_search 字段，默认不检索
-                need_search = parsed.get("need_search", False)
-        except Exception:
-            # 解析失败时，默认不检索
-            logger.warning("解析检索判断结果失败，默认不检索")
-
-        logger.info(f"检索判断结果 | need_search={need_search}")
+        # 调用独立方法做判断，避免和 chat 方法重复代码
+        need_search = await self._judge_need_search(messages)
 
         # ========== 第二步：根据判断结果决定是否进入工具调用 ==========
         tools = tool_registry.list_tools()
@@ -387,8 +374,6 @@ class ChatService:
         # 记录已执行的检索次数
         search_count = 0
 
-        # 存储检索到的文档片段，用于返回引用
-        # retrieval_chunks = []
         # 最多执行 3 步工具调用，防止模型陷入无限循环
         max_steps = 3
         step = 0
@@ -636,44 +621,11 @@ class ChatService:
             result = await chat_with_tools(messages, tools=tools if tools else None)
 
         # ========== 第三步：判断检索结果是否足够 ==========
-        # 如果已经检索过，并且还允许再检索，就让模型判断结果是否足够
-        # 这样可以避免不必要的二次检索，也可以在信息不足时主动补全
+        # 调用独立方法判断，避免重复代码
         if need_search and search_count > 0 and search_count < max_search_steps:
-            # 构造判断消息，把当前已有的工具结果给模型看
-            judge_enough_messages = messages + [
-                {
-                    "role": "user",
-                    "content": (
-                        "你是一个检索质量判断助手。\n"
-                        "请根据上面已经检索到的内容，判断是否足够回答用户的问题。\n"
-                        "判断规则：\n"
-                        "- 如果检索结果已经包含回答问题所需的关键信息 → {\"enough\": true}\n"
-                        "- 如果检索结果太少、不相关、或缺少关键信息 → {\"enough\": false}\n"
-                        "只返回 JSON，格式必须是：{\"enough\": true} 或 {\"enough\": false}\n"
-                        "不要输出其他任何内容。"
-                    )
-                }
-            ]
-
-            # 调用模型做质量判断（不传 tools）
-            enough_result = await chat(judge_enough_messages)
-
-            # 解析判断结果，默认认为结果足够（更安全）
-            need_more_search = False
-            try:
-                import re
-                json_match = re.search(r'\{.*\}', enough_result)
-                if json_match:
-                    parsed = json.loads(json_match.group())
-                    # enough=false 时才需要再检索
-                    need_more_search = not parsed.get("enough", True)
-            except Exception:
-                logger.warning("解析检索质量判断失败，默认认为结果足够")
-
-            logger.info(f"检索质量判断 | need_more_search={need_more_search}")
-
-            # 如果需要再检索，强制再调用一次检索工具
-            if need_more_search:
+            enough = await self._judge_search_enough(messages)
+            if not enough:
+                # 结果不够，再强制检索一次
                 result = await chat_with_tools(
                     messages,
                     tools=search_tools if search_tools else None,
