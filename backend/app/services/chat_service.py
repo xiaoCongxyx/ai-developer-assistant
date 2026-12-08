@@ -302,10 +302,11 @@ class ChatService:
         tools = tool_registry.list_tools()
 
         if need_search:
-            # 需要检索，走原来的工具调用流程，并强制先检索
+            # 需要检索时，只允许调用检索工具，限制工具范围
+            search_tools = [t for t in tools if t["function"]["name"] == "search_knowledge_base"]
             result = await chat_with_tools(
                 messages,
-                tools=tools if tools else None,
+                tools=search_tools if search_tools else None,
                 force_tool="search_knowledge_base",
             )
         else:
