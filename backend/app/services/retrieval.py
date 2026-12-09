@@ -156,14 +156,14 @@ class RetrievalService:
         # =========================
         # 内容级去重：完全相同的内容只保留最高分的一份
         # =========================
-        content_seen = set()
-        final_chunks = []
+        # content_seen = set()
+        # final_chunks = []
 
-        for chunk in deduped_chunks:
-            # 用内容前 200 字符做简单哈希（避免全文计算开销）
-            content_key = chunk.content[:200].strip()
-            if content_key not in content_seen:
-                content_seen.add(content_key)
-                final_chunks.append(chunk)
+        # for chunk in deduped_chunks:
+        #     # 用内容前 200 字符做简单哈希（避免全文计算开销）
+        #     content_key = chunk.content[:200].strip()
+        #     if content_key not in content_seen:
+        #         content_seen.add(content_key)
+        #         final_chunks.append(chunk)
 
-        return final_chunks
+        return deduped_chunks
