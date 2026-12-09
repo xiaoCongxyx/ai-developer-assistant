@@ -154,6 +154,21 @@ class RetrievalService:
         deduped_chunks.sort(key=lambda x: x.score, reverse=True)
 
         # =========================
+        # 相对阈值过滤：只保留 >= 最高分 * 0.85 的结果
+        # =========================
+        if deduped_chunks:
+            max_score = deduped_chunks[0].score
+            retrieve_threshold = max_score * 0.85
+
+            filtered_chunks = [
+                chunk
+                for chunk in deduped_chunks
+                if chunk.score >= retrieve_threshold
+            ]
+        else:
+            filtered_chunks = []
+
+        # =========================
         # 内容级去重：完全相同的内容只保留最高分的一份
         # =========================
         # content_seen = set()
@@ -166,4 +181,4 @@ class RetrievalService:
         #         content_seen.add(content_key)
         #         final_chunks.append(chunk)
 
-        return deduped_chunks
+        return filtered_chunks
