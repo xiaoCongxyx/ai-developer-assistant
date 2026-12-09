@@ -9,6 +9,7 @@ from app.services.retrieval import RetrievalService
 from app.services.prompt import get_default_prompt
 from app.providers.llm import chat_with_tools
 from app.services.tools import tool_registry
+from app.services.tools import explain_code, generate_code
 from app.schemas.rag import RAGContext
 import logging
 import time
@@ -317,6 +318,50 @@ class ChatService:
                     if chunks:
                         retrieval_chunks = chunks
 
+
+        # ========== 给模型一次调用工具的机会 ==========
+        if not result.get("tool_calls"):
+            result = await chat_with_tools(
+                messages,
+                tools=tools if tools else None,
+            )
+
+            # 如果模型决定调用工具，执行它
+            if result.get("tool_calls"):
+                tool_call = result["tool_calls"][0]
+                tool_name = tool_call.function.name
+                args = json.loads(tool_call.function.arguments or "{}")
+
+                if tool_name == "explain_code":
+                    tool_output = await explain_code(
+                        code=args.get("code", ""),
+                        language=args.get("language", "python")
+                    )
+                elif tool_name == "generate_code":
+                    tool_output = await generate_code(
+                        requirement=args.get("requirement", ""),
+                        language=args.get("language", "python")
+                    )
+                else:
+                    tool = tool_registry.get(tool_name)
+                    if tool and asyncio.iscoroutinefunction(tool.func):
+                        tool_output = await tool.func(**args)
+                    elif tool:
+                        tool_output = tool.func(**args)
+                    else:
+                        tool_output = "工具不存在"
+
+                messages.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [tool_call],
+                })
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": tool_output,
+                })
+
         # 最终生成回答
         final_result = await chat(messages)
         return final_result, retrieval_chunks
@@ -474,11 +519,14 @@ class ChatService:
                             
                             # ========== 代码解释工具 ==========
                             elif tool_name == "explain_code":
+                                # 解析参数
                                 args = json.loads(tool_call.function.arguments or "{}")
                                 code = args.get("code", "")
+                                # 解析语言
                                 language = args.get("language", "python")
-                                tool = tool_registry.get("explain_code")
-                                return (tool.func(code=code, language=language) if tool else "工具不存在"), None
+                                # 执行代码解释，返回结果
+                                result = await explain_code(code=code, language=language)
+                                return result, None
                             
                             # ========== 代码生成工具 ==========
                             elif tool_name == "generate_code":
@@ -669,6 +717,55 @@ class ChatService:
                             })
                             search_count += 1
                             logger.info(f"执行了第二次检索 | search_count={search_count}")
+    
+        # ========== 给模型一次调用工具的机会 ==========
+        # 如果模型第一次就直接回答了，再给它一次机会看工具
+        # 这样可以减少模型「该调用工具却没调用」的情况
+        # 只有当用户消息里明显包含代码相关意图时，才给这次机会
+        # 避免问时间、闲聊等场景被错误调用工具
+        code_related_keywords = ["解释", "讲解", "分析", "这段代码", "代码", "写", "生成", "实现", "编写"]
+        is_code_related = any(keyword in message for keyword in code_related_keywords)
+
+        if not result.get("tool_calls") and is_code_related:
+            result = await chat_with_tools(
+                messages,
+                tools=tools if tools else None,
+            )
+
+            if result.get("tool_calls"):
+                tool_call = result["tool_calls"][0]
+                tool_name = tool_call.function.name
+                args = json.loads(tool_call.function.arguments or "{}")
+
+                if tool_name == "explain_code":
+                    tool_output = await explain_code(
+                        code=args.get("code", ""),
+                        language=args.get("language", "python")
+                    )
+                elif tool_name == "generate_code":
+                    tool_output = await generate_code(
+                        requirement=args.get("requirement", ""),
+                        language=args.get("language", "python")
+                    )
+                else:
+                    tool = tool_registry.get(tool_name)
+                    if tool and asyncio.iscoroutinefunction(tool.func):
+                        tool_output = await tool.func(**args)
+                    elif tool:
+                        tool_output = tool.func(**args)
+                    else:
+                        tool_output = "工具不存在"
+
+                messages.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [tool_call],
+                })
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": tool_output,
+                })
 
         # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):

@@ -151,15 +151,21 @@ tool_registry.register(
 )
 
 
-def explain_code(code: str, language: str = "python") -> str:
-    """调用 LLM 解释代码"""
+async def explain_code(code: str, language: str = "python") -> str:
+    """
+    调用 LLM 解释代码。
+    
+    - 使用异步函数，和 generate_code 保持一致
+    - 避免在异步环境里使用 asyncio.run
+    - 对空代码做基本校验
+    """
     if not code.strip():
         return "没有提供代码"
 
     messages = [
         {
             "role": "system",
-            "content": f"你是一个专业的 {language} 代码解释助手。请用清晰、简洁的语言解释下面的代码功能。"
+            "content": f"你是一个专业的 {language} 代码解释助手。请用清晰、简洁的语言解释下面的代码功能，重点说明它做了什么、关键逻辑是什么。"
         },
         {
             "role": "user",
@@ -168,8 +174,7 @@ def explain_code(code: str, language: str = "python") -> str:
     ]
 
     try:
-        # 同步调用异步函数
-        return asyncio.run(chat(messages))
+        return await chat(messages)
     except Exception as e:
         return f"代码解释失败：{str(e)}"
 
@@ -177,20 +182,18 @@ def explain_code(code: str, language: str = "python") -> str:
 tool_registry.register(
     Tool(
         name="explain_code",
-        description="当用户询问某段代码的含义或功能时，使用此工具进行解释",
+        description=(
+            "当用户要求解释、分析、讲解某段代码的功能、逻辑、作用时使用此工具。"
+            "用户消息中通常会包含代码片段，或明确说「解释这段代码」「这段代码是做什么的」。"
+            "不要在用户只是普通聊天或提问知识点时调用。"
+        ),
         parameters={
             "type": "object",
             "properties": {
-                "code": {
-                    "type": "string",
-                    "description": "需要解释的代码",
-                },
-                "language": {
-                    "type": "string",
-                    "description": "代码语言，如 python、typescript",
-                },
+                "code": {"type": "string", "description": "需要解释的代码片段"},
+                "language": {"type": "string", "description": "编程语言，如 python、typescript、javascript"}
             },
-            "required": ["code"],
+            "required": ["code"]
         },
         func=explain_code,
     )
@@ -227,7 +230,11 @@ async def generate_code(requirement: str, language: str = "python") -> str:
 tool_registry.register(
     Tool(
         name="generate_code",
-        description="当用户要求生成、编写或实现某段代码时，使用此工具。",
+        description=(
+            "当用户明确要求生成、编写、写一段代码、实现某个功能的代码时使用此工具。"
+            "用户消息中通常会包含「帮我写」「生成一段」「实现一个」等明确生成代码的意图。"
+            "不要在用户只是提问概念或解释代码时调用。"
+        ),
         parameters={
             "type": "object",
             "properties": {
