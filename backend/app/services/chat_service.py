@@ -242,25 +242,31 @@ class ChatService:
             chunks = None
 
             try:
-                if tool_name == "search_knowledge_base":
-                    args = json.loads(tool_call.function.arguments or "{}")
-                    query = args.get("query", message)
-                    chunks = await self.retrieval_service.search(
-                        db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                    )
-                    tool_result = self.context_builder.build(
-                        query=query, chunks=chunks, max_chunks=5, min_score=0.55
-                    ) or "未找到相关内容"
-                    summary_messages = [
-                        {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                        {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                    ]
-                    tool_output = await chat(summary_messages)
-                    if step == 1 and chunks:
-                        retrieval_chunks = chunks
+                # ========== 统一通过工具注册表调用 ==========
+                # 现在 search_knowledge_base 已经是真实工具，
+                # 不再需要在这里特殊处理检索逻辑。
+                tool = tool_registry.get(tool_name)
+                if tool is None:
+                    tool_output = "工具不存在"
                 else:
-                    tool = tool_registry.get(tool_name)
-                    tool_output = tool.func() if tool else "工具不存在"
+                    args = json.loads(tool_call.function.arguments or "{}")
+
+                    # 判断是同步还是异步函数
+                    if asyncio.iscoroutinefunction(tool.func):
+                        raw_result = await tool.func(**args)
+                    else:
+                        raw_result = tool.func(**args)
+
+                    # ========== 处理工具返回值 ==========
+                    # 如果工具返回 dict（带 content + references），则拆分
+                    if isinstance(raw_result, dict):
+                        tool_output = raw_result.get("content", str(raw_result))
+                        # 这里可以顺便收集 references
+                        if "references" in raw_result and step == 1:
+                            retrieval_chunks = raw_result["references"]  # 临时存一下
+                    else:
+                        tool_output = str(raw_result)
+
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}")
                 tool_output = f"工具执行失败: {str(e)}"
@@ -495,27 +501,26 @@ class ChatService:
                             
                             # ========== 知识库检索工具 ==========
                             if tool_name == "search_knowledge_base":
-                                # 解析模型传来的参数
+                                # 统一调用工具注册表中的真实函数
+                                tool = tool_registry.get("search_knowledge_base")
+                                if not tool:
+                                    return "工具不存在", None
+                                
                                 args = json.loads(tool_call.function.arguments or "{}")
-                                query = args.get("query", message)
                                 
-                                # 执行向量检索
-                                chunks = await self.retrieval_service.search(
-                                    db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                                )
-                                
-                                # 把检索结果整理成上下文
-                                tool_result = self.context_builder.build(
-                                    query=query, chunks=chunks, max_chunks=5, min_score=0.55
-                                ) or "未找到相关内容"
-                                
-                                # 调用 LLM 对检索结果做总结
-                                # 构建总结消息
-                                summary_messages = [
-                                    {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                                    {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                                ]
-                                return await chat(summary_messages), chunks
+                                # 调用工具
+                                if asyncio.iscoroutinefunction(tool.func):
+                                    raw_result = await tool.func(**args)
+                                else:
+                                    raw_result = tool.func(**args)
+
+                                # 处理返回值：支持返回 dict（content + references）
+                                if isinstance(raw_result, dict):
+                                    content = raw_result.get("content", str(raw_result))
+                                    refs = raw_result.get("references")
+                                    return content, refs
+                                else:
+                                    return str(raw_result), None
                             
                             # ========== 代码解释工具 ==========
                             elif tool_name == "explain_code":
@@ -554,11 +559,17 @@ class ChatService:
                                 
                                 # 判断是同步还是异步函数
                                 if asyncio.iscoroutinefunction(tool.func):
-                                    result = await tool.func(**args)
+                                    raw_result = await tool.func(**args)
                                 else:
-                                    result = tool.func(**args)
-                                
-                                return str(result), None
+                                    raw_result = tool.func(**args)
+
+                                # 处理返回值：支持返回 dict（content + references）
+                                if isinstance(raw_result, dict):
+                                    content = raw_result.get("content", str(raw_result))
+                                    refs = raw_result.get("references")
+                                    return content, refs
+                                else:
+                                    return str(raw_result), None
 
                         # 15 秒超时控制
                         tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
@@ -644,25 +655,16 @@ class ChatService:
 
                 # 只在第一步且有检索结果时，输出引用给前端
                 if chunks is not None and step == 1:
-                    # 按 chunk_id 去重
+                    # 按 chunk_id 去重（chunks 是字典列表）
                     seen_ids = set()
                     unique_chunks = []
                     for c in chunks:
-                        if c.chunk_id not in seen_ids:
-                            seen_ids.add(c.chunk_id)
+                        cid = c.get("chunk_id")
+                        if cid not in seen_ids:
+                            seen_ids.add(cid)
                             unique_chunks.append(c)
                     
-                    references_data = [
-                        {
-                            "chunk_id": c.chunk_id,
-                            "document_name": c.document_name,
-                            "knowledge_base_name": c.knowledge_base_name,
-                            "chunk_index": c.chunk_index,
-                            "score": c.score,
-                            "content": c.content,
-                        }
-                        for c in unique_chunks
-                    ]
+                    references_data = unique_chunks  # 已经是字典，直接用
                     yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
 
             # 再次调用模型，看是否还需要工具

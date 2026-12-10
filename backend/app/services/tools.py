@@ -62,11 +62,93 @@ tool_registry.register(
     )
 )
 
-async def search_knowledge_base(query: str, knowledge_base_id: int | None = None) -> str:
-    """搜索知识库（示例实现，实际需要注入 RetrievalService）"""
-    # 这里先返回模拟结果，后续再接入真实检索
-    return f"已搜索知识库，查询内容：{query}，知识库ID：{knowledge_base_id}"
 
+# ========== 知识库检索工具 ==========
+# 说明：
+# 工具函数本身不持有 RetrievalService，
+# 而是通过全局变量（或后续可改为依赖注入容器）获取。
+# 这样可以在应用启动时注入真实服务，测试时注入 mock。
+_retrieval_service = None   # 全局持有 RetrievalService 实例
+
+def set_retrieval_service(service):
+    """
+    注入 RetrievalService。
+    在应用启动或 ChatService 初始化时调用一次。
+    """
+    global _retrieval_service
+    _retrieval_service = service
+
+async def search_knowledge_base(query: str, knowledge_base_id: int | None = None) -> str:
+    """
+    真实检索知识库。
+    
+    流程：
+    1. 检查 RetrievalService 是否已注入
+    2. 创建独立数据库会话
+    3. 调用检索服务获取相关片段
+    4. 将结果格式化为模型可读的文本
+    返回：
+        {
+            "content": str,          # 给模型看的文本
+            "references": list       # 给前端用的结构化引用
+        }
+    """
+    
+    if _retrieval_service is None:
+        return {"content": "检索服务未初始化，无法搜索知识库", "references": []}
+
+    # 工具函数内部自己管理数据库会话
+    # 和 list_documents 的做法保持一致
+    db = SessionLocal()
+    try:
+        # 调用真实检索
+        chunks = await _retrieval_service.search(
+            db=db,
+            query=query,
+            limit=5,
+            knowledge_base_id=knowledge_base_id,
+            score_threshold=None  # 使用 RetrievalService 内部的相对阈值
+        )
+
+        if not chunks:
+            return {"content": "未找到相关内容", "references": []}
+
+        # 将检索结果格式化为文本，供模型阅读
+        lines = []
+        for i, chunk in enumerate(chunks, 1):
+            lines.append(
+                f"[{i}] 文档：{chunk.document_name or '未知'} "
+                f"（知识库：{chunk.knowledge_base_name or '未知'}）\n"
+                f"相似度：{chunk.score:.4f}\n"
+                f"内容：{chunk.content[:300]}..."
+            )
+
+        content = "检索到以下相关内容：\n\n" + "\n\n".join(lines)
+
+        # 结构化引用数据（前端用）
+        references = [
+            {
+                "chunk_id": c.chunk_id,
+                "document_name": c.document_name,
+                "knowledge_base_name": c.knowledge_base_name,
+                "chunk_index": c.chunk_index,
+                "score": c.score,
+                "content": c.content,
+            }
+            for c in chunks
+        ]
+
+        return {
+            "content": content,
+            "references": references
+        }
+
+    except Exception as e:
+        return {"content": f"检索失败：{str(e)}", "references": []}
+    finally:
+        db.close()
+
+# 注册工具（参数保持不变，LLM 只需要传 query）
 tool_registry.register(
     Tool(
         name="search_knowledge_base",

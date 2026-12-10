@@ -14,6 +14,7 @@ from app.services.context_builder import ContextBuilder
 from app.services.vector_store import VectorStoreService
 from app.providers.qdrant_vector_store import QdrantVectorStore
 from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
+from app.services.tools import set_retrieval_service
 
 router = APIRouter()
 
@@ -39,6 +40,10 @@ def get_chat_service() -> ChatService:
         embedding_service=embedding_service,
         vector_store_service=vector_store_service
     )
+
+    # ========== 注入检索服务到工具注册表 ==========
+    # 这样 search_knowledge_base 工具就能拿到真实的检索能力
+    set_retrieval_service(retrieval_service)
 
     # 4. 构建器
     context_builder = ContextBuilder()

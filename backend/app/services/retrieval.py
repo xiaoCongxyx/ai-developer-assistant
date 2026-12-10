@@ -157,9 +157,12 @@ class RetrievalService:
         # 相对阈值过滤：只保留 >= 最高分 * 0.85 的结果
         # =========================
         if deduped_chunks:
+            # 计算相对阈值
             max_score = deduped_chunks[0].score
+            # 相对阈值为最高分 * 0.85
             retrieve_threshold = max_score * 0.85
 
+            # 过滤掉分数小于相对阈值的 Chunk
             filtered_chunks = [
                 chunk
                 for chunk in deduped_chunks
