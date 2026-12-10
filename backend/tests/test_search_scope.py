@@ -1,0 +1,226 @@
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from app.services.chat_service import ChatService, inject_knowledge_base_id
+from app.services.tools import search_knowledge_base, set_retrieval_service
+from app.services import tools as tools_module
+
+
+class TestInjectKnowledgeBaseId(unittest.TestCase):
+    """请求里的知识库 ID 只注入检索工具，不改其他工具的参数。"""
+
+    def test_injects_request_id_for_search_tool(self):
+        args = inject_knowledge_base_id(
+            "search_knowledge_base",
+            {"query": "类型系统"},
+            14,
+        )
+
+        self.assertEqual(args["query"], "类型系统")
+        self.assertEqual(args["knowledge_base_id"], 14)
+
+    def test_request_id_overrides_model_supplied_id(self):
+        # 模型即使多填了一个 ID，也以本次请求为准。
+        args = inject_knowledge_base_id(
+            "search_knowledge_base",
+            {"query": "类型系统", "knowledge_base_id": 1},
+            14,
+        )
+
+        self.assertEqual(args["knowledge_base_id"], 14)
+
+    def test_missing_request_id_keeps_current_scope(self):
+        original = {"query": "类型系统"}
+        args = inject_knowledge_base_id(
+            "search_knowledge_base",
+            original,
+            None,
+        )
+
+        self.assertIs(args, original)
+        self.assertNotIn("knowledge_base_id", args)
+
+    def test_other_tools_are_unchanged(self):
+        original = {"code": "print(1)"}
+        args = inject_knowledge_base_id("explain_code", original, 14)
+
+        self.assertIs(args, original)
+
+
+class TestSearchKnowledgeBaseScope(unittest.IsolatedAsyncioTestCase):
+    """search_knowledge_base 把知识库 ID 原样交给检索服务。"""
+
+    def setUp(self):
+        self._previous_retrieval = tools_module._retrieval_service
+
+    def tearDown(self):
+        tools_module._retrieval_service = self._previous_retrieval
+
+    async def _run_search(self, knowledge_base_id):
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        db = MagicMock()
+
+        with patch("app.services.tools.SessionLocal", return_value=db):
+            await search_knowledge_base(
+                "类型系统",
+                knowledge_base_id=knowledge_base_id,
+            )
+
+        return retrieval.search.await_args.kwargs
+
+    async def test_passes_knowledge_base_id(self):
+        kwargs = await self._run_search(14)
+
+        self.assertEqual(kwargs["query"], "类型系统")
+        self.assertEqual(kwargs["knowledge_base_id"], 14)
+
+    async def test_without_id_searches_all_knowledge_bases(self):
+        kwargs = await self._run_search(None)
+
+        self.assertIsNone(kwargs["knowledge_base_id"])
+
+
+def _tool_call(name: str, arguments: dict):
+    return SimpleNamespace(
+        id="call_1",
+        function=SimpleNamespace(
+            name=name,
+            arguments=json.dumps(arguments),
+        ),
+    )
+
+
+class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
+    """聊天主路径执行检索工具时，带上本次请求的知识库 ID。"""
+
+    def setUp(self):
+        self._previous_retrieval = tools_module._retrieval_service
+
+    def tearDown(self):
+        tools_module._retrieval_service = self._previous_retrieval
+
+    def _service(self, retrieval):
+        prompt_builder = MagicMock()
+        prompt_builder.build_rag_messages.return_value = [
+            {"role": "user", "content": "类型系统"}
+        ]
+        return ChatService(retrieval, MagicMock(), prompt_builder)
+
+    def _patches(self, service, chat_with_tools):
+        return (
+            patch(
+                "app.services.chat_service.get_default_prompt",
+                return_value=SimpleNamespace(content="system"),
+            ),
+            patch(
+                "app.services.chat_service.chat_with_tools",
+                side_effect=chat_with_tools,
+            ),
+            patch(
+                "app.services.chat_service.chat",
+                new=AsyncMock(return_value="回答"),
+            ),
+            patch("app.services.tools.SessionLocal", return_value=MagicMock()),
+            patch.object(
+                service,
+                "_judge_need_search",
+                new=AsyncMock(return_value=True),
+            ),
+            patch.object(
+                service,
+                "_judge_search_enough",
+                new=AsyncMock(return_value=True),
+            ),
+        )
+
+    async def _fake_model(self, tool_call):
+        calls = {"n": 0}
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return {"tool_calls": [tool_call], "content": None}
+            return {"tool_calls": None, "content": None}
+
+        return chat_with_tools
+
+    async def test_chat_passes_request_knowledge_base_id(self):
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        tool_call = _tool_call("search_knowledge_base", {"query": "类型系统"})
+        chat_with_tools = await self._fake_model(tool_call)
+
+        patches = self._patches(service, chat_with_tools)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            await service.chat(
+                MagicMock(),
+                "类型系统",
+                [],
+                knowledge_base_id=14,
+            )
+
+        self.assertEqual(
+            retrieval.search.await_args.kwargs["knowledge_base_id"],
+            14,
+        )
+
+    async def test_chat_without_id_keeps_unscoped_search(self):
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        tool_call = _tool_call("search_knowledge_base", {"query": "类型系统"})
+        chat_with_tools = await self._fake_model(tool_call)
+
+        patches = self._patches(service, chat_with_tools)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            await service.chat(
+                MagicMock(),
+                "类型系统",
+                [],
+                knowledge_base_id=None,
+            )
+
+        self.assertIsNone(
+            retrieval.search.await_args.kwargs["knowledge_base_id"]
+        )
+
+    async def test_stream_passes_request_knowledge_base_id(self):
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        tool_call = _tool_call("search_knowledge_base", {"query": "类型系统"})
+        chat_with_tools = await self._fake_model(tool_call)
+
+        async def empty_stream(messages):
+            yield "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patch("app.services.chat_service.chat_stream", empty_stream),
+        ):
+            async for _ in service.chat_stream(
+                MagicMock(),
+                "类型系统",
+                [],
+                knowledge_base_id=14,
+            ):
+                pass
+
+        self.assertEqual(
+            retrieval.search.await_args.kwargs["knowledge_base_id"],
+            14,
+        )

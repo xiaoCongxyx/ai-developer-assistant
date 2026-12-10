@@ -51,6 +51,25 @@ def _set_cached_result(tool_name: str, args: str, result: str) -> None:
     _tool_cache[key] = (result, time.time() + _CACHE_TTL)
 
 
+def inject_knowledge_base_id(
+    tool_name: str,
+    args: dict,
+    knowledge_base_id: int | None,
+) -> dict:
+    """
+    把本次请求的知识库范围注入检索工具。
+
+    模型只能填写工具 schema 里的参数。search_knowledge_base 的 schema
+    只有 query，模型填不出知识库 ID。ID 来自用户这次请求，由业务层写入。
+    这样模型不会猜 ID，请求里的知识库也不会在执行时丢掉。
+
+    请求没有指定知识库时不注入，检索范围仍是全部知识库。
+    """
+    if tool_name != "search_knowledge_base" or knowledge_base_id is None:
+        return args
+    return {**args, "knowledge_base_id": knowledge_base_id}
+
+
 class ChatService:
     """
     AI Developer Assistant 聊天业务服务。
@@ -249,7 +268,11 @@ class ChatService:
                 if tool is None:
                     tool_output = "工具不存在"
                 else:
-                    args = json.loads(tool_call.function.arguments or "{}")
+                    args = inject_knowledge_base_id(
+                        tool_name,
+                        json.loads(tool_call.function.arguments or "{}"),
+                        knowledge_base_id,
+                    )
 
                     # 判断是同步还是异步函数
                     if asyncio.iscoroutinefunction(tool.func):
@@ -336,7 +359,11 @@ class ChatService:
             if result.get("tool_calls"):
                 tool_call = result["tool_calls"][0]
                 tool_name = tool_call.function.name
-                args = json.loads(tool_call.function.arguments or "{}")
+                args = inject_knowledge_base_id(
+                    tool_name,
+                    json.loads(tool_call.function.arguments or "{}"),
+                    knowledge_base_id,
+                )
 
                 if tool_name == "explain_code":
                     tool_output = await explain_code(
@@ -506,7 +533,11 @@ class ChatService:
                                 if not tool:
                                     return "工具不存在", None
                                 
-                                args = json.loads(tool_call.function.arguments or "{}")
+                                args = inject_knowledge_base_id(
+                                    tool_name,
+                                    json.loads(tool_call.function.arguments or "{}"),
+                                    knowledge_base_id,
+                                )
                                 
                                 # 调用工具
                                 if asyncio.iscoroutinefunction(tool.func):
@@ -556,6 +587,11 @@ class ChatService:
                                     args = json.loads(raw_args)
                                 except json.JSONDecodeError:
                                     args = {}
+                                args = inject_knowledge_base_id(
+                                    tool_name,
+                                    args,
+                                    knowledge_base_id,
+                                )
                                 
                                 # 判断是同步还是异步函数
                                 if asyncio.iscoroutinefunction(tool.func):
@@ -737,7 +773,11 @@ class ChatService:
             if result.get("tool_calls"):
                 tool_call = result["tool_calls"][0]
                 tool_name = tool_call.function.name
-                args = json.loads(tool_call.function.arguments or "{}")
+                args = inject_knowledge_base_id(
+                    tool_name,
+                    json.loads(tool_call.function.arguments or "{}"),
+                    knowledge_base_id,
+                )
 
                 if tool_name == "explain_code":
                     tool_output = await explain_code(
