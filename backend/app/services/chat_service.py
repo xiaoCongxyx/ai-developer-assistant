@@ -303,42 +303,18 @@ class ChatService:
             tool_call = result["tool_calls"][0]
             tool_name = tool_call.function.name
             tool_output = ""
-            chunks = None
 
             try:
-                # ========== 统一通过工具注册表调用 ==========
-                # 现在 search_knowledge_base 已经是真实工具，
-                # 不再需要在这里特殊处理检索逻辑。
-                tool = tool_registry.get(tool_name)
-                if tool is None:
-                    tool_output = "工具不存在"
-                else:
-                    args = inject_knowledge_base_id(
-                        tool_name,
-                        json.loads(tool_call.function.arguments or "{}"),
-                        knowledge_base_id,
-                    )
-
-                    # 判断是同步还是异步函数
-                    if asyncio.iscoroutinefunction(tool.func):
-                        raw_result = await tool.func(**args)
-                    else:
-                        raw_result = tool.func(**args)
-
-                    # ========== 处理工具返回值 ==========
-                    # 如果工具返回 dict（带 content + references），则拆分
-                    if isinstance(raw_result, dict):
-                        tool_output = raw_result.get("content", str(raw_result))
-                        # 这里可以顺便收集 references
-                        # 与流式接口相同：每一次检索都合并，不只保留第一步。
-                        # 同一个 chunk_id 保留先出现的那条。
-                        if raw_result.get("references"):
-                            retrieval_chunks = merge_references(
-                                retrieval_chunks,
-                                raw_result.get("references"),
-                            )
-                    else:
-                        tool_output = str(raw_result)
+                # 非流式循环也走同一个执行入口。
+                # 知识库 ID 仍在调用前注入；这里只负责执行和拆分返回值。
+                args = inject_knowledge_base_id(
+                    tool_name,
+                    json.loads(tool_call.function.arguments or "{}"),
+                    knowledge_base_id,
+                )
+                tool_output, references = await execute_registered_tool(tool_name, args)
+                if references:
+                    retrieval_chunks = merge_references(retrieval_chunks, references)
 
             except Exception as e:
                 logger.error(f"工具 {tool_name} 执行失败: {e}")
@@ -378,23 +354,10 @@ class ChatService:
                         json.loads(tool_call.function.arguments or "{}"),
                         knowledge_base_id,
                     )
-                    tool = tool_registry.get(tool_name)
-                    tool_output = "工具不存在"
-                    if tool is not None:
-                        if asyncio.iscoroutinefunction(tool.func):
-                            raw_result = await tool.func(**args)
-                        else:
-                            raw_result = tool.func(**args)
-                        if isinstance(raw_result, dict):
-                            tool_output = raw_result.get("content", str(raw_result))
-                            # 补检索的片段并入已有引用。
-                            # 直接赋值会让第二次结果盖掉第一次，两个接口的证据就不一样了。
-                            retrieval_chunks = merge_references(
-                                retrieval_chunks,
-                                raw_result.get("references"),
-                            )
-                        else:
-                            tool_output = str(raw_result)
+                    # 补检索和第一次检索使用同一个执行入口，避免返回格式再分叉。
+                    tool_output, references = await execute_registered_tool(tool_name, args)
+                    if references:
+                        retrieval_chunks = merge_references(retrieval_chunks, references)
 
                     messages.append({
                         "role": "assistant",
