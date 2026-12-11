@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.chat_service import (
     ChatService,
+    execute_registered_tool,
     inject_knowledge_base_id,
     merge_references,
 )
@@ -351,6 +352,8 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
     async def test_stream_sends_merged_references_once(self):
         first = SimpleNamespace(
             chunk_id=1,
+            document_id=29,
+            knowledge_base_id=14,
             document_name="第一篇",
             knowledge_base_name="test7",
             chunk_index=0,
@@ -359,6 +362,8 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         )
         second = SimpleNamespace(
             chunk_id=2,
+            document_id=30,
+            knowledge_base_id=14,
             document_name="第二篇",
             knowledge_base_name="test7",
             chunk_index=0,
@@ -414,6 +419,8 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
     async def test_chat_returns_merged_references(self):
         first = SimpleNamespace(
             chunk_id=1,
+            document_id=29,
+            knowledge_base_id=14,
             document_name="第一篇",
             knowledge_base_name="test7",
             chunk_index=0,
@@ -422,6 +429,8 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         )
         second = SimpleNamespace(
             chunk_id=2,
+            document_id=30,
+            knowledge_base_id=14,
             document_name="第二篇",
             knowledge_base_name="test7",
             chunk_index=0,
@@ -458,3 +467,20 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(content, "回答")
         self.assertEqual([item["chunk_id"] for item in references], [1, 2])
+
+
+class TestExecuteRegisteredTool(unittest.IsolatedAsyncioTestCase):
+    """注册表是执行工具的唯一入口。"""
+
+    async def test_string_tool_has_no_references(self):
+        content, references = await execute_registered_tool("get_current_time", {})
+
+        self.assertIsInstance(content, str)
+        self.assertGreater(len(content), 0)
+        self.assertIsNone(references)
+
+    async def test_missing_tool(self):
+        content, references = await execute_registered_tool("not_registered", {})
+
+        self.assertEqual(content, "工具不存在")
+        self.assertIsNone(references)

@@ -71,6 +71,29 @@ def inject_knowledge_base_id(
     return {**args, "knowledge_base_id": knowledge_base_id}
 
 
+async def execute_registered_tool(tool_name: str, args: dict) -> tuple[str, list | None]:
+    """
+    按注册表执行一个工具。
+
+    聊天服务不按工具名再写一套调用。解释代码、生成代码、检索和列文档都走这里。
+    工具返回 dict 时，content 进入对话，references 交给调用方。
+    工具返回字符串时，没有引用。
+    """
+    tool = tool_registry.get(tool_name)
+    if tool is None:
+        return "工具不存在", None
+
+    if asyncio.iscoroutinefunction(tool.func):
+        raw_result = await tool.func(**args)
+    else:
+        raw_result = tool.func(**args)
+
+    if isinstance(raw_result, dict):
+        content = raw_result.get("content", str(raw_result))
+        return str(content), raw_result.get("references")
+    return str(raw_result), None
+
+
 def merge_references(current: list[dict], incoming: list[dict] | None) -> list[dict]:
     """
     合并多次检索的引用，并按 chunk_id 去重。
@@ -404,24 +427,10 @@ class ChatService:
                     knowledge_base_id,
                 )
 
-                if tool_name == "explain_code":
-                    tool_output = await explain_code(
-                        code=args.get("code", ""),
-                        language=args.get("language", "python")
-                    )
-                elif tool_name == "generate_code":
-                    tool_output = await generate_code(
-                        requirement=args.get("requirement", ""),
-                        language=args.get("language", "python")
-                    )
-                else:
-                    tool = tool_registry.get(tool_name)
-                    if tool and asyncio.iscoroutinefunction(tool.func):
-                        tool_output = await tool.func(**args)
-                    elif tool:
-                        tool_output = tool.func(**args)
-                    else:
-                        tool_output = "工具不存在"
+                # 再给一次机会时也走注册表，避免解释代码、生成代码各写一套调用。
+                tool_output, references = await execute_registered_tool(tool_name, args)
+                if references:
+                    retrieval_chunks = merge_references(retrieval_chunks, references)
 
                 messages.append({
                     "role": "assistant",
@@ -814,24 +823,10 @@ class ChatService:
                     knowledge_base_id,
                 )
 
-                if tool_name == "explain_code":
-                    tool_output = await explain_code(
-                        code=args.get("code", ""),
-                        language=args.get("language", "python")
-                    )
-                elif tool_name == "generate_code":
-                    tool_output = await generate_code(
-                        requirement=args.get("requirement", ""),
-                        language=args.get("language", "python")
-                    )
-                else:
-                    tool = tool_registry.get(tool_name)
-                    if tool and asyncio.iscoroutinefunction(tool.func):
-                        tool_output = await tool.func(**args)
-                    elif tool:
-                        tool_output = tool.func(**args)
-                    else:
-                        tool_output = "工具不存在"
+                # 与非流式相同：这次机会也只通过注册表执行工具。
+                tool_output, references = await execute_registered_tool(tool_name, args)
+                if references:
+                    stream_references = merge_references(stream_references, references)
 
                 messages.append({
                     "role": "assistant",
