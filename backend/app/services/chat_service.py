@@ -57,15 +57,16 @@ def inject_knowledge_base_id(
     knowledge_base_id: int | None,
 ) -> dict:
     """
-    把本次请求的知识库范围注入检索工具。
+    把本次请求的知识库范围注入需要按库过滤的工具。
 
-    模型只能填写工具 schema 里的参数。search_knowledge_base 的 schema
-    只有 query，模型填不出知识库 ID。ID 来自用户这次请求，由业务层写入。
-    这样模型不会猜 ID，请求里的知识库也不会在执行时丢掉。
+    检索和列文档都属于这个范围。模型不负责填写知识库 ID，
+    ID 来自用户这次请求，由业务层写入。
+    这样模型不会猜 ID，选中的知识库也不会在执行时丢掉。
 
-    请求没有指定知识库时不注入，检索范围仍是全部知识库。
+    请求没有指定知识库时不注入，工具仍按全部知识库处理。
     """
-    if tool_name != "search_knowledge_base" or knowledge_base_id is None:
+    scoped_tools = {"search_knowledge_base", "list_documents"}
+    if tool_name not in scoped_tools or knowledge_base_id is None:
         return args
     return {**args, "knowledge_base_id": knowledge_base_id}
 

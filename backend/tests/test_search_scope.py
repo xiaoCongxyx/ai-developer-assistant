@@ -52,6 +52,20 @@ class TestInjectKnowledgeBaseId(unittest.TestCase):
 
         self.assertIs(args, original)
 
+    def test_list_documents_receives_request_id(self):
+        args = inject_knowledge_base_id("list_documents", {}, 14)
+
+        self.assertEqual(args["knowledge_base_id"], 14)
+
+    def test_request_id_overrides_model_id_for_list_documents(self):
+        args = inject_knowledge_base_id(
+            "list_documents",
+            {"knowledge_base_id": 1},
+            14,
+        )
+
+        self.assertEqual(args["knowledge_base_id"], 14)
+
     def test_merge_references_keeps_the_first_chunk(self):
         current = [{"chunk_id": 1, "content": "先出现"}]
         incoming = [

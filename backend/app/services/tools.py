@@ -196,14 +196,11 @@ tool_registry.register(
     Tool(
         name="list_documents",
         description="列出指定知识库中的所有文档名称。当用户询问知识库有哪些文档时使用。",
+        # schema 是给模型看的。知识库 ID 由本次请求注入，不放进参数，
+        # 避免模型漏填或填错别的库。函数本身仍接收 knowledge_base_id。
         parameters={
             "type": "object",
-            "properties": {
-                "knowledge_base_id": {
-                    "type": "integer",
-                    "description": "知识库ID，可选",
-                },
-            },
+            "properties": {},
             "required": [],
         },
         func=list_documents,
