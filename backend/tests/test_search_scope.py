@@ -224,3 +224,73 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
             retrieval.search.await_args.kwargs["knowledge_base_id"],
             14,
         )
+
+    async def test_second_search_uses_the_same_tool(self):
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        calls = {"n": 0}
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return {
+                    "tool_calls": [_tool_call("search_knowledge_base", {"query": "第一次"})],
+                    "content": None,
+                }
+            if calls["n"] == 3:
+                return {
+                    "tool_calls": [_tool_call("search_knowledge_base", {"query": "第二次"})],
+                    "content": None,
+                }
+            return {"tool_calls": None, "content": None}
+
+        patches = self._patches(service, chat_with_tools)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patch.object(
+            service,
+            "_judge_search_enough",
+            new=AsyncMock(return_value=False),
+        ):
+            await service.chat(MagicMock(), "类型系统", [], knowledge_base_id=14)
+
+        queries = [call.kwargs["query"] for call in retrieval.search.await_args_list]
+        scopes = [call.kwargs["knowledge_base_id"] for call in retrieval.search.await_args_list]
+        self.assertEqual(queries, ["第一次", "第二次"])
+        self.assertEqual(scopes, [14, 14])
+        service.context_builder.build.assert_not_called()
+
+    async def test_stream_second_search_uses_the_same_tool(self):
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        calls = {"n": 0}
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            calls["n"] += 1
+            if calls["n"] in (1, 3):
+                return {
+                    "tool_calls": [_tool_call("search_knowledge_base", {"query": f"第{calls['n']}次"})],
+                    "content": None,
+                }
+            return {"tool_calls": None, "content": None}
+
+        async def empty_stream(messages):
+            yield "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patch.object(service, "_judge_search_enough", new=AsyncMock(return_value=False)),
+            patch("app.services.chat_service.chat_stream", empty_stream),
+        ):
+            async for _ in service.chat_stream(MagicMock(), "类型系统", [], knowledge_base_id=14):
+                pass
+
+        self.assertEqual(retrieval.search.await_count, 2)
+        service.context_builder.build.assert_not_called()

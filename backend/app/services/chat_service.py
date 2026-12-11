@@ -312,7 +312,9 @@ class ChatService:
         if need_search and search_count > 0 and search_count < max_search_steps:
             enough = await self._judge_search_enough(messages)
             if not enough:
-                # 结果不够，再强制检索一次
+                # 资料不够时再检索一次，但仍执行已注册的检索工具。
+                # 模型只补充 query，知识库 ID 由本次请求注入。
+                # 工具返回的 content 直接进入对话，不再中间总结一次。
                 result = await chat_with_tools(
                     messages,
                     tools=search_tools if search_tools else None,
@@ -320,19 +322,27 @@ class ChatService:
                 )
                 if result.get("tool_calls"):
                     tool_call = result["tool_calls"][0]
-                    args = json.loads(tool_call.function.arguments or "{}")
-                    query = args.get("query", message)
-                    chunks = await self.retrieval_service.search(
-                        db, query=query, limit=5, knowledge_base_id=knowledge_base_id
+                    tool_name = tool_call.function.name
+                    args = inject_knowledge_base_id(
+                        tool_name,
+                        json.loads(tool_call.function.arguments or "{}"),
+                        knowledge_base_id,
                     )
-                    tool_result = self.context_builder.build(
-                        query=query, chunks=chunks, max_chunks=5, min_score=0.55
-                    ) or "未找到相关内容"
-                    summary_messages = [
-                        {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                        {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                    ]
-                    tool_output = await chat(summary_messages)
+                    tool = tool_registry.get(tool_name)
+                    tool_output = "工具不存在"
+                    if tool is not None:
+                        if asyncio.iscoroutinefunction(tool.func):
+                            raw_result = await tool.func(**args)
+                        else:
+                            raw_result = tool.func(**args)
+                        if isinstance(raw_result, dict):
+                            tool_output = raw_result.get("content", str(raw_result))
+                            references = raw_result.get("references") or []
+                            if references:
+                                retrieval_chunks = references
+                        else:
+                            tool_output = str(raw_result)
+
                     messages.append({
                         "role": "assistant",
                         "content": None,
@@ -344,8 +354,6 @@ class ChatService:
                         "content": tool_output,
                     })
                     search_count += 1
-                    if chunks:
-                        retrieval_chunks = chunks
 
 
         # ========== 给模型一次调用工具的机会 ==========
@@ -720,41 +728,40 @@ class ChatService:
                 # 执行这次额外的检索
                 if result.get("tool_calls"):
                     for tool_call in result["tool_calls"]:
-                        if tool_call.function.name == "search_knowledge_base":
-                            # 解析参数
-                            args = json.loads(tool_call.function.arguments or "{}")
-                            query = args.get("query", message)
-                            
-                            # 执行向量检索
-                            chunks = await self.retrieval_service.search(
-                                db, query=query, limit=5, knowledge_base_id=knowledge_base_id
-                            )
-                            
-                            # 整理上下文并总结
-                            tool_result = self.context_builder.build(
-                                query=query, chunks=chunks, max_chunks=5, min_score=0.55
-                            ) or "未找到相关内容"
-                            
-                            # 调用模型对检索结果做总结
-                            summary_messages = [
-                                {"role": "system", "content": "你是一个专业的技术内容总结助手。请用简洁、准确的语言总结下面的内容。"},
-                                {"role": "user", "content": f"请总结以下内容：\n\n{tool_result.context_text if hasattr(tool_result, 'context_text') else str(tool_result)}"}
-                            ]
-                            tool_output = await chat(summary_messages)
+                        if tool_call.function.name != "search_knowledge_base":
+                            continue
 
-                            # 把工具调用和结果加入消息历史
-                            messages.append({
-                                "role": "assistant",
-                                "content": None,
-                                "tool_calls": [tool_call],
-                            })
-                            messages.append({
-                                "role": "tool",
-                                "tool_call_id": tool_call.id,
-                                "content": tool_output,
-                            })
-                            search_count += 1
-                            logger.info(f"执行了第二次检索 | search_count={search_count}")
+                        # 与非流式补检索相同：只执行检索工具。
+                        # 第一次检索已经向前端发过 [REFERENCES]，这里只把资料写入对话。
+                        args = inject_knowledge_base_id(
+                            tool_call.function.name,
+                            json.loads(tool_call.function.arguments or "{}"),
+                            knowledge_base_id,
+                        )
+                        tool = tool_registry.get(tool_call.function.name)
+                        tool_output = "工具不存在"
+                        if tool is not None:
+                            if asyncio.iscoroutinefunction(tool.func):
+                                raw_result = await tool.func(**args)
+                            else:
+                                raw_result = tool.func(**args)
+                            if isinstance(raw_result, dict):
+                                tool_output = raw_result.get("content", str(raw_result))
+                            else:
+                                tool_output = str(raw_result)
+
+                        messages.append({
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [tool_call],
+                        })
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": tool_output,
+                        })
+                        search_count += 1
+                        logger.info(f"执行了第二次检索 | search_count={search_count}")
     
         # ========== 给模型一次调用工具的机会 ==========
         # 如果模型第一次就直接回答了，再给它一次机会看工具
