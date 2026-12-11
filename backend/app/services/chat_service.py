@@ -9,7 +9,6 @@ from app.services.retrieval import RetrievalService
 from app.services.prompt import get_default_prompt
 from app.providers.llm import chat_with_tools
 from app.services.tools import tool_registry
-from app.services.tools import explain_code, generate_code
 from app.schemas.rag import RAGContext
 import logging
 import time
@@ -575,87 +574,22 @@ class ChatService:
                         async def execute_tool():
                             # nonlocal 让内层函数可以修改外层的 chunks 变量
                             nonlocal chunks
-                            
-                            # ========== 知识库检索工具 ==========
-                            if tool_name == "search_knowledge_base":
-                                # 统一调用工具注册表中的真实函数
-                                tool = tool_registry.get("search_knowledge_base")
-                                if not tool:
-                                    return "工具不存在", None
-                                
-                                args = inject_knowledge_base_id(
-                                    tool_name,
-                                    json.loads(tool_call.function.arguments or "{}"),
-                                    knowledge_base_id,
-                                )
-                                
-                                # 调用工具
-                                if asyncio.iscoroutinefunction(tool.func):
-                                    raw_result = await tool.func(**args)
-                                else:
-                                    raw_result = tool.func(**args)
 
-                                # 处理返回值：支持返回 dict（content + references）
-                                if isinstance(raw_result, dict):
-                                    content = raw_result.get("content", str(raw_result))
-                                    refs = raw_result.get("references")
-                                    return content, refs
-                                else:
-                                    return str(raw_result), None
-                            
-                            # ========== 代码解释工具 ==========
-                            elif tool_name == "explain_code":
-                                # 解析参数
-                                args = json.loads(tool_call.function.arguments or "{}")
-                                code = args.get("code", "")
-                                # 解析语言
-                                language = args.get("language", "python")
-                                # 执行代码解释，返回结果
-                                result = await explain_code(code=code, language=language)
-                                return result, None
-                            
-                            # ========== 代码生成工具 ==========
-                            elif tool_name == "generate_code":
-                                args = json.loads(tool_call.function.arguments or "{}")
-                                requirement = args.get("requirement", "")
-                                language = args.get("language", "python")
-                                tool = tool_registry.get("generate_code")
-                                if not tool:
-                                    return "工具不存在", None
-                                result = await tool.func(requirement=requirement, language=language)
-                                return result, None
-                            
-                            # ========== 其他工具 ==========
-                            else:
-                                tool = tool_registry.get(tool_name)
-                                if not tool:
-                                    return "工具不存在", None
-                                
-                                # 解析参数，容错处理
-                                raw_args = tool_call.function.arguments or "{}"
-                                try:
-                                    args = json.loads(raw_args)
-                                except json.JSONDecodeError:
-                                    args = {}
-                                args = inject_knowledge_base_id(
-                                    tool_name,
-                                    args,
-                                    knowledge_base_id,
-                                )
-                                
-                                # 判断是同步还是异步函数
-                                if asyncio.iscoroutinefunction(tool.func):
-                                    raw_result = await tool.func(**args)
-                                else:
-                                    raw_result = tool.func(**args)
-
-                                # 处理返回值：支持返回 dict（content + references）
-                                if isinstance(raw_result, dict):
-                                    content = raw_result.get("content", str(raw_result))
-                                    refs = raw_result.get("references")
-                                    return content, refs
-                                else:
-                                    return str(raw_result), None
+                            # 流式主循环和「再给一次机会」使用同一个执行函数。
+                            # 参数解析留在这里：模型给出的 JSON 不合法时，按空参数继续，
+                            # 不让这一轮流式请求直接失败。
+                            raw_args = tool_call.function.arguments or "{}"
+                            try:
+                                args = json.loads(raw_args)
+                            except json.JSONDecodeError:
+                                args = {}
+                            args = inject_knowledge_base_id(
+                                tool_name,
+                                args,
+                                knowledge_base_id,
+                            )
+                            content, refs = await execute_registered_tool(tool_name, args)
+                            return content, refs
 
                         # 15 秒超时控制
                         tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
