@@ -307,8 +307,13 @@ class ChatService:
                     if isinstance(raw_result, dict):
                         tool_output = raw_result.get("content", str(raw_result))
                         # 这里可以顺便收集 references
-                        if "references" in raw_result and step == 1:
-                            retrieval_chunks = raw_result["references"]  # 临时存一下
+                        # 与流式接口相同：每一次检索都合并，不只保留第一步。
+                        # 同一个 chunk_id 保留先出现的那条。
+                        if raw_result.get("references"):
+                            retrieval_chunks = merge_references(
+                                retrieval_chunks,
+                                raw_result.get("references"),
+                            )
                     else:
                         tool_output = str(raw_result)
 
@@ -359,9 +364,12 @@ class ChatService:
                             raw_result = tool.func(**args)
                         if isinstance(raw_result, dict):
                             tool_output = raw_result.get("content", str(raw_result))
-                            references = raw_result.get("references") or []
-                            if references:
-                                retrieval_chunks = references
+                            # 补检索的片段并入已有引用。
+                            # 直接赋值会让第二次结果盖掉第一次，两个接口的证据就不一样了。
+                            retrieval_chunks = merge_references(
+                                retrieval_chunks,
+                                raw_result.get("references"),
+                            )
                         else:
                             tool_output = str(raw_result)
 

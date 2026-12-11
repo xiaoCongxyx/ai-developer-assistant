@@ -372,3 +372,52 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"chunk_id": 1', text)
         self.assertIn('"chunk_id": 2', text)
         self.assertIn("回答", text.split("[ANSWER]", 1)[1])
+
+    
+    async def test_chat_returns_merged_references(self):
+        first = SimpleNamespace(
+            chunk_id=1,
+            document_name="第一篇",
+            knowledge_base_name="test7",
+            chunk_index=0,
+            score=0.9,
+            content="第一次检索到的内容",
+        )
+        second = SimpleNamespace(
+            chunk_id=2,
+            document_name="第二篇",
+            knowledge_base_name="test7",
+            chunk_index=0,
+            score=0.8,
+            content="补检索到的内容",
+        )
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(side_effect=[[first], [second]])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        calls = {"n": 0}
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            calls["n"] += 1
+            if calls["n"] in (1, 3):
+                return {
+                    "tool_calls": [_tool_call("search_knowledge_base", {"query": "类型系统"})],
+                    "content": None,
+                }
+            return {"tool_calls": None, "content": None}
+
+        patches = self._patches(service, chat_with_tools)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patch.object(
+            service,
+            "_judge_search_enough",
+            new=AsyncMock(return_value=False),
+        ):
+            content, references = await service.chat(
+                MagicMock(),
+                "类型系统",
+                [],
+                knowledge_base_id=14,
+            )
+
+        self.assertEqual(content, "回答")
+        self.assertEqual([item["chunk_id"] for item in references], [1, 2])
