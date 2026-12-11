@@ -3,7 +3,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.services.chat_service import ChatService, inject_knowledge_base_id
+from app.services.chat_service import (
+    ChatService,
+    inject_knowledge_base_id,
+    merge_references,
+)
 from app.services.tools import search_knowledge_base, set_retrieval_service
 from app.services import tools as tools_module
 
@@ -47,6 +51,18 @@ class TestInjectKnowledgeBaseId(unittest.TestCase):
         args = inject_knowledge_base_id("explain_code", original, 14)
 
         self.assertIs(args, original)
+
+    def test_merge_references_keeps_the_first_chunk(self):
+        current = [{"chunk_id": 1, "content": "先出现"}]
+        incoming = [
+            {"chunk_id": 1, "content": "重复"},
+            {"chunk_id": 2, "content": "新片段"},
+        ]
+
+        merged = merge_references(current, incoming)
+
+        self.assertEqual([item["chunk_id"] for item in merged], [1, 2])
+        self.assertEqual(merged[0]["content"], "先出现")
 
 
 class TestSearchKnowledgeBaseScope(unittest.IsolatedAsyncioTestCase):
@@ -294,3 +310,65 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(retrieval.search.await_count, 2)
         service.context_builder.build.assert_not_called()
+
+    async def test_stream_sends_merged_references_once(self):
+        first = SimpleNamespace(
+            chunk_id=1,
+            document_name="第一篇",
+            knowledge_base_name="test7",
+            chunk_index=0,
+            score=0.9,
+            content="第一次检索到的内容",
+        )
+        second = SimpleNamespace(
+            chunk_id=2,
+            document_name="第二篇",
+            knowledge_base_name="test7",
+            chunk_index=0,
+            score=0.8,
+            content="补检索到的内容",
+        )
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(side_effect=[[first], [second]])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        calls = {"n": 0}
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            calls["n"] += 1
+            if calls["n"] in (1, 3):
+                return {
+                    "tool_calls": [_tool_call("search_knowledge_base", {"query": "类型系统"})],
+                    "content": None,
+                }
+            return {"tool_calls": None, "content": None}
+
+        async def empty_stream(messages):
+            yield "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patch.object(service, "_judge_search_enough", new=AsyncMock(return_value=False)),
+            patch("app.services.chat_service.chat_stream", empty_stream),
+        ):
+            pieces = []
+            async for piece in service.chat_stream(
+                MagicMock(),
+                "类型系统",
+                [],
+                knowledge_base_id=14,
+            ):
+                pieces.append(piece)
+
+        text = "".join(pieces)
+        self.assertEqual(text.count("[REFERENCES]"), 1)
+        self.assertEqual(text.count("[ANSWER]"), 1)
+        self.assertLess(text.index("[REFERENCES]"), text.index("[ANSWER]"))
+        self.assertIn('"chunk_id": 1', text)
+        self.assertIn('"chunk_id": 2', text)
+        self.assertIn("回答", text.split("[ANSWER]", 1)[1])

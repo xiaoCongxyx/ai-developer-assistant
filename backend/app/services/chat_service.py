@@ -70,6 +70,28 @@ def inject_knowledge_base_id(
     return {**args, "knowledge_base_id": knowledge_base_id}
 
 
+def merge_references(current: list[dict], incoming: list[dict] | None) -> list[dict]:
+    """
+    合并多次检索的引用，并按 chunk_id 去重。
+
+    页面只解析一次 [REFERENCES]。补检索发生在回答开始之前，
+    所以要把几次检索的片段合成一份，再一次性发给前端。
+    同一个片段被两次命中时，保留先出现的那条。
+    """
+    if not incoming:
+        return current
+
+    seen = {item.get("chunk_id") for item in current}
+    merged = list(current)
+    for item in incoming:
+        chunk_id = item.get("chunk_id")
+        if chunk_id in seen:
+            continue
+        seen.add(chunk_id)
+        merged.append(item)
+    return merged
+
+
 class ChatService:
     """
     AI Developer Assistant 聊天业务服务。
@@ -459,6 +481,8 @@ class ChatService:
 
         # 记录已执行的检索次数
         search_count = 0
+        # 多次检索的引用先攒在这里，回答开始前只发送一次。
+        stream_references: list[dict] = []
 
         # 最多执行 3 步工具调用，防止模型陷入无限循环
         max_steps = 3
@@ -697,19 +721,10 @@ class ChatService:
                     "content": tool_output,
                 })
 
-                # 只在第一步且有检索结果时，输出引用给前端
-                if chunks is not None and step == 1:
-                    # 按 chunk_id 去重（chunks 是字典列表）
-                    seen_ids = set()
-                    unique_chunks = []
-                    for c in chunks:
-                        cid = c.get("chunk_id")
-                        if cid not in seen_ids:
-                            seen_ids.add(cid)
-                            unique_chunks.append(c)
-                    
-                    references_data = unique_chunks  # 已经是字典，直接用
-                    yield f"[REFERENCES]{json.dumps(references_data, ensure_ascii=False)}\n[ANSWER]\n"
+                # 循环里每一次检索都先累积。
+                # 这里还不能发给前端，因为后面可能还有补检索。
+                if chunks:
+                    stream_references = merge_references(stream_references, chunks)
 
             # 再次调用模型，看是否还需要工具
             result = await chat_with_tools(messages, tools=tools if tools else None)
@@ -732,7 +747,7 @@ class ChatService:
                             continue
 
                         # 与非流式补检索相同：只执行检索工具。
-                        # 第一次检索已经向前端发过 [REFERENCES]，这里只把资料写入对话。
+                        # 引用先合并，等回答开始前再发给前端。
                         args = inject_knowledge_base_id(
                             tool_call.function.name,
                             json.loads(tool_call.function.arguments or "{}"),
@@ -747,6 +762,10 @@ class ChatService:
                                 raw_result = tool.func(**args)
                             if isinstance(raw_result, dict):
                                 tool_output = raw_result.get("content", str(raw_result))
+                                stream_references = merge_references(
+                                    stream_references,
+                                    raw_result.get("references"),
+                                )
                             else:
                                 tool_output = str(raw_result)
 
@@ -815,6 +834,11 @@ class ChatService:
                     "tool_call_id": tool_call.id,
                     "content": tool_output,
                 })
+
+        # 引用协议只有一段：[REFERENCES] JSON，换行，[ANSWER]，再换行。
+        # 前端遇到 [ANSWER] 后会把后续内容当正文，所以不能在回答中途再发一次。
+        if stream_references:
+            yield f"[REFERENCES]{json.dumps(stream_references, ensure_ascii=False)}\n[ANSWER]\n"
 
         # 循环结束后，模型不再调用工具，开始流式输出最终回答
         async for chunk in chat_stream(messages):
