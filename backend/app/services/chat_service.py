@@ -668,21 +668,17 @@ class ChatService:
                             json.loads(tool_call.function.arguments or "{}"),
                             knowledge_base_id,
                         )
-                        tool = tool_registry.get(tool_call.function.name)
-                        tool_output = "工具不存在"
-                        if tool is not None:
-                            if asyncio.iscoroutinefunction(tool.func):
-                                raw_result = await tool.func(**args)
-                            else:
-                                raw_result = tool.func(**args)
-                            if isinstance(raw_result, dict):
-                                tool_output = raw_result.get("content", str(raw_result))
-                                stream_references = merge_references(
-                                    stream_references,
-                                    raw_result.get("references"),
-                                )
-                            else:
-                                tool_output = str(raw_result)
+                        # 补检索和主循环使用同一个执行入口。
+                        # 这里只决定引用并进流式结果，不再自己拆工具返回值。
+                        tool_output, references = await execute_registered_tool(
+                            tool_call.function.name,
+                            args,
+                        )
+                        if references:
+                            stream_references = merge_references(
+                                stream_references,
+                                references,
+                            )
 
                         messages.append({
                             "role": "assistant",
