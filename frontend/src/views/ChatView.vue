@@ -10,7 +10,10 @@ import { streamChatMessage } from '@/api/chat'
 import { generateTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
 
+import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
+
 const chatStore = useChatStore()
+const knowledgeBaseStore = useKnowledgeBaseStore()
 
 // 终止请求
 let abortController: AbortController | null = null
@@ -52,7 +55,13 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     let referencesParsed = false
 
     await streamChatMessage(
-      { message: content, history, knowledge_base_id: 14 },
+      {
+        message: content,
+        history,
+        // 只在用户选了知识库时才带上 ID。
+        // JSON.stringify 会丢掉 undefined，所以未选择时请求体里没有这个字段。
+        knowledge_base_id: knowledgeBaseStore.selectedKnowledgeBaseId ?? undefined,
+      },
       (chunk) => {
         buffer += chunk
 

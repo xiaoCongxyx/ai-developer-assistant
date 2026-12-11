@@ -21,12 +21,26 @@ export const useKnowledgeBaseStore = defineStore('knowledgeBase', () => {
   // 📌 加载状态
   const loading = ref(false)
 
+  // 对话页当前选中的知识库。
+  // 放在知识库 store，而不是聊天 store：这是检索范围，不是某一条消息。
+  // null 表示用户没指定，请求不带 ID，后端检索全部知识库。
+  const selectedKnowledgeBaseId = ref<number | null>(null)
+
   // 获取知识库列表
   const fetchKnowledgeBases = async () => {
     loading.value = true
 
     try {
       knowledgeBases.value = await getKnowledgeBases()
+
+      // 检查选中的知识库是否还存在
+      const stillExists = knowledgeBases.value.some(
+        (item) => item.id === selectedKnowledgeBaseId.value,
+      )
+      // 如果不存在，则清空选中的知识库 ID
+      if (!stillExists) {
+        selectedKnowledgeBaseId.value = null
+      }
     } catch (error) {
       console.error('获取知识库列表失败:', error)
       knowledgeBases.value = [] // 兜底清空
@@ -82,6 +96,7 @@ export const useKnowledgeBaseStore = defineStore('knowledgeBase', () => {
   return {
     knowledgeBases,
     loading,
+    selectedKnowledgeBaseId,
     fetchKnowledgeBases,
     createKnowledgeBase,
     updateKnowledgeBase,
