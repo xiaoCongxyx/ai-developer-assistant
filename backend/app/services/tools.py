@@ -126,10 +126,15 @@ async def search_knowledge_base(query: str, knowledge_base_id: int | None = None
         content = "检索到以下相关内容：\n\n" + "\n\n".join(lines)
 
         # 结构化引用数据（前端用）
+        # 引用要能回答「这段话来自哪份文档、哪个知识库」。
+        # document_id 是 /chat 响应模型的必填字段，缺了接口校验会失败。
+        # knowledge_base_id 和名称一起返回，调用方就不用再查一次数据库。
         references = [
             {
                 "chunk_id": c.chunk_id,
+                "document_id": c.document_id,
                 "document_name": c.document_name,
+                "knowledge_base_id": c.knowledge_base_id,
                 "knowledge_base_name": c.knowledge_base_name,
                 "chunk_index": c.chunk_index,
                 "score": c.score,

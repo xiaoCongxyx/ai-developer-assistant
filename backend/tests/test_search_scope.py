@@ -98,6 +98,29 @@ class TestSearchKnowledgeBaseScope(unittest.IsolatedAsyncioTestCase):
         kwargs = await self._run_search(None)
 
         self.assertIsNone(kwargs["knowledge_base_id"])
+    
+    async def test_reference_includes_document_and_knowledge_base(self):
+        chunk = SimpleNamespace(
+            chunk_id=1,
+            document_id=29,
+            document_name="第一篇",
+            knowledge_base_id=14,
+            knowledge_base_name="test7",
+            chunk_index=0,
+            score=0.9,
+            content="内容",
+        )
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[chunk])
+        set_retrieval_service(retrieval)
+
+        with patch("app.services.tools.SessionLocal", return_value=MagicMock()):
+            result = await search_knowledge_base("类型系统", knowledge_base_id=14)
+
+        reference = result["references"][0]
+        self.assertEqual(reference["document_id"], 29)
+        self.assertEqual(reference["knowledge_base_id"], 14)
+        self.assertEqual(reference["chunk_id"], 1)
 
 
 def _tool_call(name: str, arguments: dict):
