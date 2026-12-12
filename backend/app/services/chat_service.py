@@ -3,7 +3,6 @@ from sqlalchemy.orm import Session
 from app.providers.llm import chat, chat_stream
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 from app.schemas.chat import ChatMessage
-from app.services.context_builder import ContextBuilder
 from app.services.prompt_builder import PromptBuilder
 from app.services.retrieval import RetrievalService
 from app.services.prompt import get_default_prompt
@@ -119,35 +118,22 @@ class ChatService:
     """
     AI Developer Assistant 聊天业务服务。
 
-    完整流水线：
-        检索 → 过滤格式化 → 组装提示词 → 调用LLM
-    职责：只编排流程、不介入细节；依赖全部外部注入。
-
-    当前负责：
-    Retrieval
-        ↓
-    Context Builder
-        ↓
-    Prompt Builder
-        ↓
-    LLM
+    当前链路：
+        组装提示词 → 判断是否检索 → 执行工具 → 调用 LLM
+    检索结果由工具格式化后写回对话，不再经过 ContextBuilder。
     """
 
     def __init__(
         self,
         retrieval_service: RetrievalService,
-        context_builder: ContextBuilder,
         prompt_builder: PromptBuilder
     ) -> None:
         """
-        ChatService 的初始化方法。
         Args:
-            retrieval_service: 检索服务。
-            context_builder: 上下文构建服务。
+            retrieval_service: 检索服务，供检索工具使用。
             prompt_builder: 提示词构建服务。
         """
         self.retrieval_service = retrieval_service
-        self.context_builder = context_builder
         self.prompt_builder = prompt_builder
 
     async def _judge_need_search(self, messages: list) -> bool:

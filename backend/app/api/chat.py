@@ -10,7 +10,6 @@ from app.services.chat_service import ChatService
 from app.services.embedding import EmbeddingService
 from app.services.retrieval import RetrievalService
 from app.services.prompt_builder import PromptBuilder
-from app.services.context_builder import ContextBuilder
 from app.services.vector_store import VectorStoreService
 from app.providers.qdrant_vector_store import QdrantVectorStore
 from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
@@ -45,12 +44,12 @@ def get_chat_service() -> ChatService:
     # 这样 search_knowledge_base 工具就能拿到真实的检索能力
     set_retrieval_service(retrieval_service)
 
-    # 4. 构建器
-    context_builder = ContextBuilder()
+    # 4. 提示词构建
     prompt_builder = PromptBuilder()
 
     # 5. 组装 ChatService
-    return ChatService(retrieval_service, context_builder, prompt_builder)
+    # 检索结果由工具写回对话，不再注入 ContextBuilder。
+    return ChatService(retrieval_service, prompt_builder)
 
 
 @router.post("/chat", response_model=ChatResponse)

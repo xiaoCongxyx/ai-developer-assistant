@@ -162,7 +162,7 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         prompt_builder.build_rag_messages.return_value = [
             {"role": "user", "content": "类型系统"}
         ]
-        return ChatService(retrieval, MagicMock(), prompt_builder)
+        return ChatService(retrieval, prompt_builder)
 
     def _patches(self, service, chat_with_tools):
         return (
@@ -312,7 +312,6 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         scopes = [call.kwargs["knowledge_base_id"] for call in retrieval.search.await_args_list]
         self.assertEqual(queries, ["第一次", "第二次"])
         self.assertEqual(scopes, [14, 14])
-        service.context_builder.build.assert_not_called()
 
     async def test_stream_second_search_uses_the_same_tool(self):
         retrieval = MagicMock()
@@ -347,7 +346,6 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
                 pass
 
         self.assertEqual(retrieval.search.await_count, 2)
-        service.context_builder.build.assert_not_called()
 
     async def test_stream_sends_merged_references_once(self):
         first = SimpleNamespace(
