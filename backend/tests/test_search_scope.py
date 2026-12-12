@@ -490,6 +490,105 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(retrieval.search.await_count, 3)
 
+    async def test_extra_chance_runs_every_tool_call(self):
+        """再给一次机会时，这一轮返回的工具都要写进同一条 assistant。"""
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        seen = {}
+        clock = SimpleNamespace(
+            id="call_a",
+            function=SimpleNamespace(name="get_current_time", arguments="{}"),
+        )
+        search = SimpleNamespace(
+            id="call_b",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "类型系统"}),
+            ),
+        )
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            return {"tool_calls": [clock, search], "content": None}
+
+        async def capture_chat(messages):
+            seen["final"] = messages
+            return "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patch("app.services.chat_service.chat", capture_chat),
+            patches[3],
+            patch.object(service, "_judge_need_search", new=AsyncMock(return_value=False)),
+        ):
+            await service.chat(MagicMock(), "解释这段代码", [], knowledge_base_id=14)
+
+        assistants = [
+            item for item in seen["final"]
+            if isinstance(item, dict) and item.get("role") == "assistant"
+        ]
+        tool_messages = [
+            item for item in seen["final"]
+            if isinstance(item, dict) and item.get("role") == "tool"
+        ]
+        self.assertEqual(len(assistants), 1)
+        self.assertEqual([item.id for item in assistants[0]["tool_calls"]], ["call_a", "call_b"])
+        self.assertEqual([item["tool_call_id"] for item in tool_messages], ["call_a", "call_b"])
+        self.assertEqual(retrieval.search.await_count, 1)
+
+    async def test_stream_extra_chance_runs_every_tool_call(self):
+        """流式再给一次机会时，同样把这一轮工具写进同一条 assistant。"""
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        seen = {}
+        clock = SimpleNamespace(
+            id="call_a",
+            function=SimpleNamespace(name="get_current_time", arguments="{}"),
+        )
+        search = SimpleNamespace(
+            id="call_b",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "类型系统"}),
+            ),
+        )
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            return {"tool_calls": [clock, search], "content": None}
+
+        async def capture_stream(messages):
+            seen["final"] = messages
+            yield "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patch.object(service, "_judge_need_search", new=AsyncMock(return_value=False)),
+            patch("app.services.chat_service.chat_stream", capture_stream),
+        ):
+            async for _ in service.chat_stream(MagicMock(), "解释这段代码", [], knowledge_base_id=14):
+                pass
+
+        assistants = [
+            item for item in seen["final"]
+            if isinstance(item, dict) and item.get("role") == "assistant"
+        ]
+        tool_messages = [
+            item for item in seen["final"]
+            if isinstance(item, dict) and item.get("role") == "tool"
+        ]
+        self.assertEqual(len(assistants), 1)
+        self.assertEqual([item.id for item in assistants[0]["tool_calls"]], ["call_a", "call_b"])
+        self.assertEqual([item["tool_call_id"] for item in tool_messages], ["call_a", "call_b"])
+
     async def test_stream_parallel_tools_share_one_assistant_message(self):
         """同一轮的多个工具调用要写进同一条 assistant。"""
         retrieval = MagicMock()

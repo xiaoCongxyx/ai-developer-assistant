@@ -398,31 +398,34 @@ class ChatService:
                 tools=tools if tools else None,
             )
 
-            # 如果模型决定调用工具，执行它
+            # 如果模型决定调用工具，这一轮里的每个都要执行。
+            # 再给一次机会只决定要不要多打一轮，不改变消息形状。
             if result.get("tool_calls"):
-                tool_call = result["tool_calls"][0]
-                tool_name = tool_call.function.name
-                args = inject_knowledge_base_id(
-                    tool_name,
-                    parse_tool_arguments(tool_call.function.arguments),
-                    knowledge_base_id,
-                )
+                finished = []
+                for tool_call in result["tool_calls"]:
+                    tool_name = tool_call.function.name
+                    args = inject_knowledge_base_id(
+                        tool_name,
+                        parse_tool_arguments(tool_call.function.arguments),
+                        knowledge_base_id,
+                    )
+                    tool_output, references = await execute_registered_tool(tool_name, args)
+                    if references:
+                        retrieval_chunks = merge_references(retrieval_chunks, references)
+                    finished.append((tool_call, tool_output))
 
-                # 再给一次机会时也走注册表，避免解释代码、生成代码各写一套调用。
-                tool_output, references = await execute_registered_tool(tool_name, args)
-                if references:
-                    retrieval_chunks = merge_references(retrieval_chunks, references)
-
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": tool_output,
-                })
+                if finished:
+                    messages.append({
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [item[0] for item in finished],
+                    })
+                for tool_call, tool_output in finished:
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": tool_output,
+                    })
 
         # 最终生成回答
         final_result = await chat(messages)
@@ -719,30 +722,34 @@ class ChatService:
                 tools=tools if tools else None,
             )
 
+            # 再给一次机会只决定要不要多打一轮。
+            # 模型返回的每个工具都要执行，并写进同一条 assistant。
             if result.get("tool_calls"):
-                tool_call = result["tool_calls"][0]
-                tool_name = tool_call.function.name
-                args = inject_knowledge_base_id(
-                    tool_name,
-                    parse_tool_arguments(tool_call.function.arguments),
-                    knowledge_base_id,
-                )
+                finished = []
+                for tool_call in result["tool_calls"]:
+                    tool_name = tool_call.function.name
+                    args = inject_knowledge_base_id(
+                        tool_name,
+                        parse_tool_arguments(tool_call.function.arguments),
+                        knowledge_base_id,
+                    )
+                    tool_output, references = await execute_registered_tool(tool_name, args)
+                    if references:
+                        stream_references = merge_references(stream_references, references)
+                    finished.append((tool_call, tool_output))
 
-                # 与非流式相同：这次机会也只通过注册表执行工具。
-                tool_output, references = await execute_registered_tool(tool_name, args)
-                if references:
-                    stream_references = merge_references(stream_references, references)
-
-                messages.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [tool_call],
-                })
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": tool_output,
-                })
+                if finished:
+                    messages.append({
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [item[0] for item in finished],
+                    })
+                for tool_call, tool_output in finished:
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": tool_output,
+                    })
 
         # 引用协议只有一段：[REFERENCES] JSON，换行，[ANSWER]，再换行。
         # 前端遇到 [ANSWER] 后会把后续内容当正文，所以不能在回答中途再发一次。
