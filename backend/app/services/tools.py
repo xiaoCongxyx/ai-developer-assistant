@@ -207,7 +207,7 @@ tool_registry.register(
     )
 )
 
-def summarize_content(content: str) -> str:
+def truncate_content(content: str) -> str:
     """
     截断过长文本，方便塞进后续对话。
     这里不调用模型，也不提取要点。
@@ -220,7 +220,7 @@ def summarize_content(content: str) -> str:
 
 tool_registry.register(
     Tool(
-        name="summarize_content",
+        name="truncate_content",
         description=(
             "当文本过长、需要缩短后再继续处理时使用。"
             "它只截断前 500 字，不会总结或提取关键信息。"
@@ -235,7 +235,7 @@ tool_registry.register(
             },
             "required": ["content"],
         },
-        func=summarize_content,
+        func=truncate_content,
     )
 )
 
