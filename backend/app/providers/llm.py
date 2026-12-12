@@ -1,5 +1,4 @@
 from openai import AsyncOpenAI
-from sqlalchemy import Boolean
 
 from app.core.config import settings
 import logging
@@ -21,35 +20,6 @@ client = AsyncOpenAI(
 #
 # Provider 只接收已经构建好的 messages。
 
-
-# 统一构造发送给 LLM 的 messages。
-#
-# 这样 chat() 和 chat_stream() 就不需要各写一套
-# 消息构造逻辑，避免以后修改一处、漏改另一处。
-"""
-def build_messages(message: str, history: list[ChatMessage]) -> list[dict[str, str]]:
-  messages = [
-    {
-      "role": "system",
-      "content": DEFAULT_SYSTEM_PROMPT
-    }
-  ]
-
-  messages.extend([
-    {
-      "role": item.role,
-      "content": item.content
-    }
-    for item in history
-  ])
-
-  messages.append({
-    "role": "user",
-    "content": message
-  })
-
-  return messages
-"""
 
 async def chat(messages: list[dict[str, str]]) -> str:
     """
