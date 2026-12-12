@@ -208,7 +208,11 @@ tool_registry.register(
 )
 
 def summarize_content(content: str) -> str:
-    """对内容进行简单总结（示例实现）"""
+    """
+    截断过长文本，方便塞进后续对话。
+    这里不调用模型，也不提取要点。
+    超过 500 字时只保留前面一段，并标明已截断。
+    """
     # 实际项目中可以调用 LLM 做总结
     # 这里先做简单截断作为示例
     if len(content) > 500:
@@ -219,13 +223,16 @@ def summarize_content(content: str) -> str:
 tool_registry.register(
     Tool(
         name="summarize_content",
-        description="对检索到的内容进行总结，提取关键信息",
+        description=(
+            "当文本过长、需要缩短后再继续处理时使用。"
+            "它只截断前 500 字，不会总结或提取关键信息。"
+        ),
         parameters={
             "type": "object",
             "properties": {
                 "content": {
                     "type": "string",
-                    "description": "需要总结的内容",
+                    "description": "需要截断的文本",
                 },
             },
             "required": ["content"],
