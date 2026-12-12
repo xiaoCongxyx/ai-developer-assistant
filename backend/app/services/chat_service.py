@@ -67,6 +67,24 @@ def inject_knowledge_base_id(
     return {**args, "knowledge_base_id": knowledge_base_id}
 
 
+def parse_tool_arguments(raw: str | None) -> dict:
+    """
+    把模型给出的工具参数字符串解析成字典。
+
+    arguments 来自模型。空字符串和非法 JSON 都按空参数继续，
+    避免一次坏参数把整轮对话打挂。
+    """
+    if not raw or not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return parsed
+
+
 async def execute_registered_tool(tool_name: str, args: dict) -> tuple[str, list | None]:
     """
     按注册表执行一个工具。
@@ -284,7 +302,7 @@ class ChatService:
                     # 知识库 ID 仍在调用前注入；这里只负责执行和拆分返回值。
                     args = inject_knowledge_base_id(
                         tool_name,
-                        json.loads(tool_call.function.arguments or "{}"),
+                        parse_tool_arguments(tool_call.function.arguments),
                         knowledge_base_id,
                     )
                     tool_output, references = await execute_registered_tool(tool_name, args)
@@ -328,7 +346,7 @@ class ChatService:
                     tool_name = tool_call.function.name
                     args = inject_knowledge_base_id(
                         tool_name,
-                        json.loads(tool_call.function.arguments or "{}"),
+                        parse_tool_arguments(tool_call.function.arguments),
                         knowledge_base_id,
                     )
                     # 补检索和第一次检索使用同一个执行入口，避免返回格式再分叉。
@@ -362,7 +380,7 @@ class ChatService:
                 tool_name = tool_call.function.name
                 args = inject_knowledge_base_id(
                     tool_name,
-                    json.loads(tool_call.function.arguments or "{}"),
+                    parse_tool_arguments(tool_call.function.arguments),
                     knowledge_base_id,
                 )
 
@@ -514,13 +532,8 @@ class ChatService:
                             nonlocal chunks
 
                             # 流式主循环和「再给一次机会」使用同一个执行函数。
-                            # 参数解析留在这里：模型给出的 JSON 不合法时，按空参数继续，
-                            # 不让这一轮流式请求直接失败。
-                            raw_args = tool_call.function.arguments or "{}"
-                            try:
-                                args = json.loads(raw_args)
-                            except json.JSONDecodeError:
-                                args = {}
+                            # 坏参数按空字典继续，规则在 parse_tool_arguments 里。
+                            args = parse_tool_arguments(tool_call.function.arguments)
                             args = inject_knowledge_base_id(
                                 tool_name,
                                 args,
@@ -643,7 +656,7 @@ class ChatService:
                         # 引用先合并，等回答开始前再发给前端。
                         args = inject_knowledge_base_id(
                             tool_call.function.name,
-                            json.loads(tool_call.function.arguments or "{}"),
+                            parse_tool_arguments(tool_call.function.arguments),
                             knowledge_base_id,
                         )
                         # 补检索和主循环使用同一个执行入口。
@@ -690,7 +703,7 @@ class ChatService:
                 tool_name = tool_call.function.name
                 args = inject_knowledge_base_id(
                     tool_name,
-                    json.loads(tool_call.function.arguments or "{}"),
+                    parse_tool_arguments(tool_call.function.arguments),
                     knowledge_base_id,
                 )
 

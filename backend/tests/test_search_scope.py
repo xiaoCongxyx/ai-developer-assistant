@@ -8,6 +8,7 @@ from app.services.chat_service import (
     execute_registered_tool,
     inject_knowledge_base_id,
     merge_references,
+    parse_tool_arguments,
 )
 from app.services.tools import search_knowledge_base, set_retrieval_service
 from app.services import tools as tools_module
@@ -586,6 +587,22 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(content, "回答")
         self.assertEqual([item["chunk_id"] for item in references], [1, 2])
+
+
+class TestParseToolArguments(unittest.TestCase):
+    """模型给出的工具参数解析失败时，按空参数继续。"""
+
+    def test_valid_object(self):
+        self.assertEqual(
+            parse_tool_arguments('{"query": "类型系统"}'),
+            {"query": "类型系统"},
+        )
+
+    def test_invalid_json_and_non_object(self):
+        self.assertEqual(parse_tool_arguments("不是 json"), {})
+        self.assertEqual(parse_tool_arguments("[1]"), {})
+        self.assertEqual(parse_tool_arguments(None), {})
+        self.assertEqual(parse_tool_arguments("  "), {})
 
 
 class TestExecuteRegisteredTool(unittest.IsolatedAsyncioTestCase):
