@@ -19,6 +19,39 @@ class PromptBuilder:
     LLM Messages
     """
 
+    def build_messages(
+        self,
+        system_prompt: str,
+        history: list[ChatMessage],
+        query: str,
+    ) -> list[dict[str, str]]:
+        """
+        组装第一次发给模型的消息。
+
+        这时还没有检索结果。参考资料稍后以 role=tool 写回对话，
+        不在这条消息列表里塞一个空的参考资料段。
+        """
+        messages = [
+            {
+                "role": "system",
+                "content": system_prompt,
+            }
+        ]
+        messages.extend(
+            {
+                "role": item.role,
+                "content": item.content,
+            }
+            for item in history
+        )
+        messages.append(
+            {
+                "role": "user",
+                "content": query,
+            }
+        )
+        return messages
+
     def build_rag_messages(
         self,
         system_prompt: str,

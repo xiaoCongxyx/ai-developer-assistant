@@ -7,7 +7,6 @@ from app.services.prompt_builder import PromptBuilder
 from app.services.prompt import get_default_prompt
 from app.providers.llm import chat_with_tools
 from app.services.tools import tool_registry
-from app.schemas.rag import RAGContext
 import logging
 import time
 import asyncio
@@ -230,18 +229,11 @@ class ChatService:
         if default_prompt is None:
             raise ValueError("默认 Prompt 不存在")
 
-        # 初始化空RAG上下文
-        empty_context = RAGContext(
-            query=message,
-            contexts=[],
-            context_text="",
-        )
-
-        # 第一次构建消息时，不带RAG上下文
-        messages = self.prompt_builder.build_rag_messages(
+        # 第一次只放规则、历史和当前问题。检索结果稍后作为工具消息进入。
+        messages = self.prompt_builder.build_messages(
             system_prompt=default_prompt.content,
             history=history,
-            rag_context=empty_context
+            query=message,
         )
 
         # ========== 第一步：判断是否需要检索知识库 ==========
@@ -410,13 +402,11 @@ class ChatService:
         if default_prompt is None:
             raise ValueError("默认 Prompt 不存在")
 
-        # 初始化空RAG上下文
-        empty_context = RAGContext(query=message, contexts=[], context_text="")
-        # 构建消息
-        messages = self.prompt_builder.build_rag_messages(
+        # 第一次只放规则、历史和当前问题。检索结果稍后作为工具消息进入。
+        messages = self.prompt_builder.build_messages(
             system_prompt=default_prompt.content,
             history=history,
-            rag_context=empty_context,
+            query=message,
         )
 
         # ========== 第一步：判断是否需要检索知识库 ==========

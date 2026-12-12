@@ -159,7 +159,7 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
 
     def _service(self, retrieval):
         prompt_builder = MagicMock()
-        prompt_builder.build_rag_messages.return_value = [
+        prompt_builder.build_messages.return_value = [
             {"role": "user", "content": "类型系统"}
         ]
         return ChatService(prompt_builder)
