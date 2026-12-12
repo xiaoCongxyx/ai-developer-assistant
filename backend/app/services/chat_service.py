@@ -147,10 +147,10 @@ def merge_references(current: list[dict], incoming: list[dict] | None) -> list[d
 class ChatService:
     """
     AI Developer Assistant 聊天业务服务。
-
     当前链路：
         组装提示词 → 判断是否检索 → 执行工具 → 调用 LLM
-    检索结果由工具格式化后写回对话，不再经过 ContextBuilder。
+    检索片段由工具格式化后写回对话，不在第一次组消息时插入。
+
     """
 
     def __init__(
