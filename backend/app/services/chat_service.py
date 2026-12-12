@@ -356,29 +356,38 @@ class ChatService:
                     force_tool="search_knowledge_base",
                 )
                 if result.get("tool_calls"):
-                    tool_call = result["tool_calls"][0]
-                    tool_name = tool_call.function.name
-                    args = inject_knowledge_base_id(
-                        tool_name,
-                        parse_tool_arguments(tool_call.function.arguments),
-                        knowledge_base_id,
-                    )
-                    # 补检索和第一次检索使用同一个执行入口，避免返回格式再分叉。
-                    tool_output, references = await execute_registered_tool(tool_name, args)
-                    if references:
-                        retrieval_chunks = merge_references(retrieval_chunks, references)
+                    # 和非流式主循环、流式补检索使用同一条消息协议。
+                    # 这一轮执行了几个检索，就放进同一条 assistant。
+                    finished = []
+                    for tool_call in result["tool_calls"]:
+                        if tool_call.function.name != "search_knowledge_base":
+                            continue
+                        args = inject_knowledge_base_id(
+                            tool_call.function.name,
+                            parse_tool_arguments(tool_call.function.arguments),
+                            knowledge_base_id,
+                        )
+                        tool_output, references = await execute_registered_tool(
+                            tool_call.function.name,
+                            args,
+                        )
+                        if references:
+                            retrieval_chunks = merge_references(retrieval_chunks, references)
+                        finished.append((tool_call, tool_output))
+                        search_count += 1
 
-                    messages.append({
-                        "role": "assistant",
-                        "content": None,
-                        "tool_calls": [tool_call],
-                    })
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool_call.id,
-                        "content": tool_output,
-                    })
-                    search_count += 1
+                    if finished:
+                        messages.append({
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [item[0] for item in finished],
+                        })
+                    for tool_call, tool_output in finished:
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": tool_output,
+                        })
 
 
         # ========== 给模型一次调用工具的机会 ==========

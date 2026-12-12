@@ -420,6 +420,76 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
             ["call_first", "call_a", "call_b"],
         )
 
+    async def test_chat_second_search_shares_one_assistant_message(self):
+        """非流式补检索返回的多个检索调用也要写进同一条 assistant。"""
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        seen = {}
+        first = SimpleNamespace(
+            id="call_first",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "第一次"}),
+            ),
+        )
+        second = SimpleNamespace(
+            id="call_a",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "类型系统"}),
+            ),
+        )
+        third = SimpleNamespace(
+            id="call_b",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "类型推导"}),
+            ),
+        )
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            has_tool_result = any(
+                isinstance(item, dict) and item.get("role") == "tool" for item in messages
+            )
+            if force_tool == "search_knowledge_base" and not has_tool_result:
+                return {"tool_calls": [first], "content": None}
+            if force_tool == "search_knowledge_base":
+                return {"tool_calls": [second, third], "content": None}
+            return {"tool_calls": None, "content": None}
+
+        async def capture_chat(messages):
+            seen["final"] = messages
+            return "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patch("app.services.chat_service.chat", capture_chat),
+            patches[3],
+            patches[4],
+            patch.object(service, "_judge_search_enough", new=AsyncMock(return_value=False)),
+        ):
+            await service.chat(MagicMock(), "类型系统", [], knowledge_base_id=14)
+
+        assistants = [
+            item for item in seen["final"]
+            if isinstance(item, dict) and item.get("role") == "assistant"
+        ]
+        self.assertEqual(len(assistants), 2)
+        self.assertEqual([item.id for item in assistants[1]["tool_calls"]], ["call_a", "call_b"])
+        tool_messages = [
+            item for item in seen["final"]
+            if isinstance(item, dict) and item.get("role") == "tool"
+        ]
+        self.assertEqual(
+            [item["tool_call_id"] for item in tool_messages],
+            ["call_first", "call_a", "call_b"],
+        )
+        self.assertEqual(retrieval.search.await_count, 3)
+
     async def test_stream_parallel_tools_share_one_assistant_message(self):
         """同一轮的多个工具调用要写进同一条 assistant。"""
         retrieval = MagicMock()
