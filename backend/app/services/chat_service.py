@@ -1,7 +1,6 @@
 from sqlalchemy.orm import Session
 
 from app.providers.llm import chat, chat_stream
-from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 from app.schemas.chat import ChatMessage
 from app.services.prompt_builder import PromptBuilder
 from app.services.prompt import get_default_prompt
