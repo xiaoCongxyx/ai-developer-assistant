@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 # ========== 工具调用结果缓存 ==========
 # 简单内存缓存：key = 工具名 + 参数，value = (结果, 过期时间)
-# 适合结果短期不变的工具，比如 get_current_time、get_weather
+# 只缓存结果短期不变、且已经注册的工具。
 _tool_cache: dict[str, tuple[str, float]] = {}
 _CACHE_TTL = 60  # 缓存有效期：60 秒
 
@@ -533,7 +533,7 @@ class ChatService:
 
                 # ========== 检查缓存 ==========
                 # 只对结果短期不变的工具使用缓存
-                cacheable_tools = {"get_current_time", "get_weather"}
+                cacheable_tools = {"get_current_time"}
                 arguments = tool_call.function.arguments or "{}"
                 # 如果工具在缓存able_tools中，则检查缓存
                 if tool_name in cacheable_tools:
