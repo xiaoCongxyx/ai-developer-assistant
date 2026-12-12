@@ -10,6 +10,7 @@ from app.services.tools import tool_registry
 import logging
 import time
 import asyncio
+import inspect
 import json
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -108,7 +109,9 @@ async def execute_registered_tool(tool_name: str, args: dict) -> tuple[str, list
     if tool is None:
         return "工具不存在", None
 
-    if asyncio.iscoroutinefunction(tool.func):
+    # 同步函数调用后直接得到返回值。async 函数调用后得到协程，必须 await 才会执行。
+    # 这里只检查函数定义，不会把工具提前调用一次。
+    if inspect.iscoroutinefunction(tool.func):
         raw_result = await tool.func(**args)
     else:
         raw_result = tool.func(**args)
