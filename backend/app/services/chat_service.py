@@ -4,7 +4,6 @@ from app.providers.llm import chat, chat_stream
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
 from app.schemas.chat import ChatMessage
 from app.services.prompt_builder import PromptBuilder
-from app.services.retrieval import RetrievalService
 from app.services.prompt import get_default_prompt
 from app.providers.llm import chat_with_tools
 from app.services.tools import tool_registry
@@ -125,15 +124,13 @@ class ChatService:
 
     def __init__(
         self,
-        retrieval_service: RetrievalService,
         prompt_builder: PromptBuilder
     ) -> None:
         """
         Args:
-            retrieval_service: 检索服务，供检索工具使用。
             prompt_builder: 提示词构建服务。
+        检索服务不放在这里。工具通过 set_retrieval_service 拿到它。
         """
-        self.retrieval_service = retrieval_service
         self.prompt_builder = prompt_builder
 
     async def _judge_need_search(self, messages: list) -> bool:

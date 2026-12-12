@@ -40,16 +40,12 @@ def get_chat_service() -> ChatService:
         vector_store_service=vector_store_service
     )
 
-    # ========== 注入检索服务到工具注册表 ==========
-    # 这样 search_knowledge_base 工具就能拿到真实的检索能力
-    set_retrieval_service(retrieval_service)
-
     # 4. 提示词构建
     prompt_builder = PromptBuilder()
 
-    # 5. 组装 ChatService
-    # 检索结果由工具写回对话，不再注入 ContextBuilder。
-    return ChatService(retrieval_service, prompt_builder)
+    # 检索服务交给工具模块，聊天服务自己不保存。
+    set_retrieval_service(retrieval_service)
+    return ChatService(prompt_builder)
 
 
 @router.post("/chat", response_model=ChatResponse)

@@ -162,7 +162,7 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
         prompt_builder.build_rag_messages.return_value = [
             {"role": "user", "content": "类型系统"}
         ]
-        return ChatService(retrieval, prompt_builder)
+        return ChatService(prompt_builder)
 
     def _patches(self, service, chat_with_tools):
         return (
