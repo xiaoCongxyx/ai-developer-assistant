@@ -661,21 +661,20 @@ class ChatService:
                     tools=search_tools if search_tools else None,
                     force_tool="search_knowledge_base",
                 )
-                # 执行这次额外的检索
+                # 执行这次额外的检索。
+                # 补检索和主循环使用同一条消息协议：这一轮执行了几个检索，就放进同一条 assistant。
                 if result.get("tool_calls"):
+                    finished = []
                     for tool_call in result["tool_calls"]:
                         if tool_call.function.name != "search_knowledge_base":
                             continue
 
-                        # 与非流式补检索相同：只执行检索工具。
                         # 引用先合并，等回答开始前再发给前端。
                         args = inject_knowledge_base_id(
                             tool_call.function.name,
                             parse_tool_arguments(tool_call.function.arguments),
                             knowledge_base_id,
                         )
-                        # 补检索和主循环使用同一个执行入口。
-                        # 这里只决定引用并进流式结果，不再自己拆工具返回值。
                         tool_output, references = await execute_registered_tool(
                             tool_call.function.name,
                             args,
@@ -685,19 +684,22 @@ class ChatService:
                                 stream_references,
                                 references,
                             )
+                        finished.append((tool_call, tool_output))
+                        search_count += 1
+                        logger.info(f"执行了第二次检索 | search_count={search_count}")
 
+                    if finished:
                         messages.append({
                             "role": "assistant",
                             "content": None,
-                            "tool_calls": [tool_call],
+                            "tool_calls": [item[0] for item in finished],
                         })
+                    for tool_call, tool_output in finished:
                         messages.append({
                             "role": "tool",
                             "tool_call_id": tool_call.id,
                             "content": tool_output,
                         })
-                        search_count += 1
-                        logger.info(f"执行了第二次检索 | search_count={search_count}")
     
         # ========== 给模型一次调用工具的机会 ==========
         # 如果模型第一次就直接回答了，再给它一次机会看工具。
