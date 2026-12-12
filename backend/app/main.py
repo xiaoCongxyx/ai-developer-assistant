@@ -1,16 +1,32 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 
-from app.api.chat import router as chat_router
+from app.api.chat import (
+    init_chat_dependencies,
+    router as chat_router,
+    shutdown_chat_dependencies,
+)
 from app.api.prompt import router as prompt_router
 from app.api.knowledge_base import router as knowledge_base_router
 from app.api.document import router as document_router
 
 from app.core.database_init import init_database
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # yield 之前：进程已启动，还没开始处理请求。
+    await init_chat_dependencies()
+    yield
+    # yield 之后：进程准备退出，关闭启动时打开的连接。
+    await shutdown_chat_dependencies()
+
+
 app = FastAPI(
     title="AI Developer Assistant API",
-    version='1.0.0',
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # ⭐ 应用启动时初始化数据库

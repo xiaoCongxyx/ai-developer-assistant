@@ -482,3 +482,16 @@ class TestExecuteRegisteredTool(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(content, "工具不存在")
         self.assertIsNone(references)
+
+
+class TestChatServiceFactory(unittest.TestCase):
+    """每次请求不能重新注入检索服务。"""
+
+    def test_get_chat_service_does_not_replace_retrieval_service(self):
+        from app.api.chat import get_chat_service
+
+        with patch("app.api.chat.set_retrieval_service") as setter:
+            service = get_chat_service()
+
+        setter.assert_not_called()
+        self.assertIsInstance(service, ChatService)

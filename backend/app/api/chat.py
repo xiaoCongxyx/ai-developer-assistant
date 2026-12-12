@@ -17,35 +17,45 @@ from app.services.tools import set_retrieval_service
 
 router = APIRouter()
 
-def get_chat_service() -> ChatService:
-    """
-    组装依赖并返回 ChatService 实例。
-    生产环境建议改用 FastAPI 依赖注入系统管理生命周期。
-    """
+# 进程级 Qdrant 客户端。只在启动时创建，退出时关闭。
+_vector_store: QdrantVectorStore | None = None
 
-    # 1. 向量模型提供者
+
+async def init_chat_dependencies() -> None:
+    """
+    进程启动时准备检索依赖，整个进程只建一次。
+
+    Qdrant 客户端和 Embedding 客户端都持有网络连接，
+    不能放进每一次 /chat 请求里重建。
+    """
+    global _vector_store
     embedding_provider = SiliconFlowEmbeddingProvider()
     embedding_service = EmbeddingService(embedding_provider)
-
-    # 2. Qdrant 向量存储
-    vector_store = QdrantVectorStore(
-        host="localhost",
-        port=6333
-    )
-    vector_store_service = VectorStoreService(vector_store)
-
-    # 3. 检索服务
+    _vector_store = QdrantVectorStore(host="localhost", port=6333)
+    vector_store_service = VectorStoreService(_vector_store)
     retrieval_service = RetrievalService(
         embedding_service=embedding_service,
-        vector_store_service=vector_store_service
+        vector_store_service=vector_store_service,
     )
-
-    # 4. 提示词构建
-    prompt_builder = PromptBuilder()
-
-    # 检索服务交给工具模块，聊天服务自己不保存。
     set_retrieval_service(retrieval_service)
-    return ChatService(prompt_builder)
+
+
+async def shutdown_chat_dependencies() -> None:
+    """进程退出时关闭 Qdrant 连接。"""
+    global _vector_store
+    if _vector_store is not None:
+        await _vector_store.close()
+        _vector_store = None
+
+
+def get_chat_service() -> ChatService:
+    """
+    每次请求只组装聊天服务。
+
+    检索服务已在启动时交给工具模块，这里不能再 set_retrieval_service，
+    否则并发请求会互相覆盖全局实例。
+    """
+    return ChatService(PromptBuilder())
 
 
 @router.post("/chat", response_model=ChatResponse)
