@@ -274,37 +274,39 @@ class ChatService:
                         break
                     search_count += 1
 
-            # 简化版：只处理第一个工具调用（非流式暂不做并行）
-            tool_call = result["tool_calls"][0]
-            tool_name = tool_call.function.name
-            tool_output = ""
+            # 同一轮的每个工具都要执行。
+            # 先全部执行完，再写一条 assistant，避免每个工具各占一条 assistant。
+            # 这里按顺序 await，不把流式的并行、超时和重试搬过来。
+            finished = []
+            for tool_call in result["tool_calls"]:
+                tool_name = tool_call.function.name
+                try:
+                    # 知识库 ID 仍在调用前注入；这里只负责执行和拆分返回值。
+                    args = inject_knowledge_base_id(
+                        tool_name,
+                        json.loads(tool_call.function.arguments or "{}"),
+                        knowledge_base_id,
+                    )
+                    tool_output, references = await execute_registered_tool(tool_name, args)
+                    if references:
+                        retrieval_chunks = merge_references(retrieval_chunks, references)
+                except Exception as e:
+                    logger.error(f"工具 {tool_name} 执行失败: {e}")
+                    tool_output = f"工具执行失败: {str(e)}"
+                finished.append((tool_call, tool_output))
 
-            try:
-                # 非流式循环也走同一个执行入口。
-                # 知识库 ID 仍在调用前注入；这里只负责执行和拆分返回值。
-                args = inject_knowledge_base_id(
-                    tool_name,
-                    json.loads(tool_call.function.arguments or "{}"),
-                    knowledge_base_id,
-                )
-                tool_output, references = await execute_registered_tool(tool_name, args)
-                if references:
-                    retrieval_chunks = merge_references(retrieval_chunks, references)
-
-            except Exception as e:
-                logger.error(f"工具 {tool_name} 执行失败: {e}")
-                tool_output = f"工具执行失败: {str(e)}"
-
-            messages.append({
-                "role": "assistant",
-                "content": None,
-                "tool_calls": [tool_call],
-            })
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": tool_output,
-            })
+            if finished:
+                messages.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [item[0] for item in finished],
+                })
+            for tool_call, tool_output in finished:
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": tool_output,
+                })
 
             result = await chat_with_tools(messages, tools=tools if tools else None)
 
