@@ -347,6 +347,75 @@ class TestChatInjectsSearchScope(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(retrieval.search.await_count, 2)
 
+    async def test_stream_parallel_tools_share_one_assistant_message(self):
+        """同一轮的多个工具调用要写进同一条 assistant。"""
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[])
+        set_retrieval_service(retrieval)
+        service = self._service(retrieval)
+        seen = {}
+
+        first = SimpleNamespace(
+            id="call_a",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "类型系统"}),
+            ),
+        )
+        second = SimpleNamespace(
+            id="call_b",
+            function=SimpleNamespace(
+                name="search_knowledge_base",
+                arguments=json.dumps({"query": "类型推导"}),
+            ),
+        )
+
+        async def chat_with_tools(messages, tools=None, force_tool=None):
+            # 第一次是强制检索。工具写回后的下一次调用，才能看到消息形状。
+            if not any(isinstance(item, dict) and item.get("role") == "tool" for item in messages):
+                return {"tool_calls": [first, second], "content": None}
+            seen["after_tools"] = messages
+            return {"tool_calls": None, "content": None}
+
+        async def empty_stream(messages):
+            yield "回答"
+
+        patches = self._patches(service, chat_with_tools)
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            patches[3],
+            patches[4],
+            patches[5],
+            patch("app.services.chat_service.chat_stream", empty_stream),
+        ):
+            async for _ in service.chat_stream(
+                MagicMock(),
+                "类型系统",
+                [],
+                knowledge_base_id=14,
+            ):
+                pass
+
+        assistants = [
+            item for item in seen["after_tools"]
+            if isinstance(item, dict) and item.get("role") == "assistant"
+        ]
+        tool_messages = [
+            item for item in seen["after_tools"]
+            if isinstance(item, dict) and item.get("role") == "tool"
+        ]
+        self.assertEqual(len(assistants), 1)
+        self.assertEqual(
+            [item.id for item in assistants[0]["tool_calls"]],
+            ["call_a", "call_b"],
+        )
+        self.assertEqual(
+            [item["tool_call_id"] for item in tool_messages],
+            ["call_a", "call_b"],
+        )
+
     async def test_stream_sends_merged_references_once(self):
         first = SimpleNamespace(
             chunk_id=1,

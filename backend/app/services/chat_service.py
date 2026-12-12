@@ -588,21 +588,24 @@ class ChatService:
                 return_exceptions=True
             )
 
-            # ========== 把结果写回消息历史 ==========
+            # 一轮工具调用只对应一条 assistant。
+            # tool_calls 要一次放齐，后面的 tool 消息按相同顺序、用同一个 id 对齐。
+            # 协程真的抛出来时不写入这一轮；超时和普通失败已在 run_single_tool 里变成文字结果。
+            finished = []
             for item in results:
-                # 如果某个工具抛异常，跳过它
                 if isinstance(item, Exception):
                     logger.error(f"工具执行异常: {item}")
                     continue
-                
-                tool_call, tool_output, chunks, success = item
-                
-                # 把工具调用请求和结果加入消息历史
+                finished.append(item)
+
+            if finished:
                 messages.append({
                     "role": "assistant",
                     "content": None,
-                    "tool_calls": [tool_call],
+                    "tool_calls": [item[0] for item in finished],
                 })
+
+            for tool_call, tool_output, chunks, success in finished:
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
