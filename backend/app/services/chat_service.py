@@ -85,6 +85,17 @@ def parse_tool_arguments(raw: str | None) -> dict:
     return parsed
 
 
+def message_needs_code_tool(message: str) -> bool:
+    """
+    判断当前这句话是否再给一次代码工具机会。
+
+    只看这一句，不看历史。关键词是临时规则，
+    「写」会命中很多普通句子，所以这不是意图识别。
+    """
+    keywords = ["解释", "讲解", "分析", "这段代码", "代码", "写", "生成", "实现", "编写"]
+    return any(keyword in message for keyword in keywords)
+
+
 async def execute_registered_tool(tool_name: str, args: dict) -> tuple[str, list | None]:
     """
     按注册表执行一个工具。
@@ -368,7 +379,8 @@ class ChatService:
 
 
         # ========== 给模型一次调用工具的机会 ==========
-        if not result.get("tool_calls"):
+        # 和流式使用同一条规则。普通问答不再多打一轮工具请求。
+        if not result.get("tool_calls") and message_needs_code_tool(message):
             result = await chat_with_tools(
                 messages,
                 tools=tools if tools else None,
@@ -685,14 +697,9 @@ class ChatService:
                         logger.info(f"执行了第二次检索 | search_count={search_count}")
     
         # ========== 给模型一次调用工具的机会 ==========
-        # 如果模型第一次就直接回答了，再给它一次机会看工具
-        # 这样可以减少模型「该调用工具却没调用」的情况
-        # 只有当用户消息里明显包含代码相关意图时，才给这次机会
-        # 避免问时间、闲聊等场景被错误调用工具
-        code_related_keywords = ["解释", "讲解", "分析", "这段代码", "代码", "写", "生成", "实现", "编写"]
-        is_code_related = any(keyword in message for keyword in code_related_keywords)
-
-        if not result.get("tool_calls") and is_code_related:
+        # 如果模型第一次就直接回答了，再给它一次机会看工具。
+        # 规则和非流式相同，避免两个接口对同一句话行为不同。
+        if not result.get("tool_calls") and message_needs_code_tool(message):
             result = await chat_with_tools(
                 messages,
                 tools=tools if tools else None,

@@ -8,6 +8,7 @@ from app.services.chat_service import (
     execute_registered_tool,
     inject_knowledge_base_id,
     merge_references,
+    message_needs_code_tool,
     parse_tool_arguments,
 )
 from app.services.tools import search_knowledge_base, set_retrieval_service
@@ -603,6 +604,16 @@ class TestParseToolArguments(unittest.TestCase):
         self.assertEqual(parse_tool_arguments("[1]"), {})
         self.assertEqual(parse_tool_arguments(None), {})
         self.assertEqual(parse_tool_arguments("  "), {})
+
+
+class TestMessageNeedsCodeTool(unittest.TestCase):
+    """再给一次代码工具机会时，两个接口看同一句话。"""
+
+    def test_code_request_gets_another_chance(self):
+        self.assertTrue(message_needs_code_tool("解释这段代码"))
+
+    def test_plain_question_does_not(self):
+        self.assertFalse(message_needs_code_tool("现在几点"))
 
 
 class TestExecuteRegisteredTool(unittest.IsolatedAsyncioTestCase):
