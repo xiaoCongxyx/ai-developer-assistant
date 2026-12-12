@@ -213,8 +213,6 @@ def summarize_content(content: str) -> str:
     这里不调用模型，也不提取要点。
     超过 500 字时只保留前面一段，并标明已截断。
     """
-    # 实际项目中可以调用 LLM 做总结
-    # 这里先做简单截断作为示例
     if len(content) > 500:
         return content[:500] + "...（已截断）"
     return content
