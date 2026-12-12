@@ -249,7 +249,6 @@ class ChatService:
         message: str,
         history: list[ChatMessage],
         knowledge_base_id: int | None = None,
-        force_search: bool = True,
     ) -> tuple[str, list]:
         """
         完整返回模式：检索→整理→拼词→生成→一次性返回
@@ -437,7 +436,6 @@ class ChatService:
         message: str, 
         history: list[ChatMessage], 
         knowledge_base_id: int | None = None, 
-        force_search: bool = True,
     ):
         """
         流式返回模式：检索→整理→拼词→生成→流式输出
