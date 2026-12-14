@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.retrieval import RetrievalService
 from app.services.embedding import EmbeddingService
@@ -21,7 +22,11 @@ class TestRetrievalDedupAnalysis(unittest.IsolatedAsyncioTestCase):
         embedding_provider = SiliconFlowEmbeddingProvider()
         embedding_service = EmbeddingService(embedding_provider)
 
-        vector_store = QdrantVectorStore(host="localhost", port=6333)
+        # 与运行时同一套配置，诊断结果才对应当前环境。
+        vector_store = QdrantVectorStore(
+            host=settings.QDRANT_HOST,
+            port=settings.QDRANT_PORT,
+        )
         vector_store_service = VectorStoreService(vector_store)
 
         self.retrieval_service = RetrievalService(
