@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { getReady, type ReadyResponse } from '@/api/health'
 import { getPublicSettings, type PublicSettings } from '@/api/settings'
 
 const settings = ref<PublicSettings | null>(null)
 const loading = ref(false)
 const loadError = ref('')
+
+const ready = ref<ReadyResponse | null>(null)
+const readyError = ref('')
 
 const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'llm_model', label: '对话模型', hint: '聊天与工具调用使用的模型名' },
@@ -14,6 +18,22 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'qdrant_port', label: 'Qdrant 端口', hint: '向量库服务端口' },
   { key: 'qdrant_collection_name', label: 'Collection', hint: '文档片段所在的集合名' },
 ]
+
+async function loadReady() {
+  readyError.value = ''
+  try {
+    ready.value = await getReady()
+  } catch (error: unknown) {
+    const axiosError = error as { response?: { data?: ReadyResponse } }
+    // 503 时后端仍返回 checks，优先展示分项，而不是只显示「加载失败」。
+    if (axiosError.response?.data?.checks) {
+      ready.value = axiosError.response.data
+      return
+    }
+    console.error('加载就绪状态失败', error)
+    readyError.value = '就绪状态加载失败，请确认后端已启动'
+  }
+}
 
 onMounted(async () => {
   loading.value = true
@@ -27,6 +47,8 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+
+  await loadReady()
 })
 </script>
 
@@ -72,6 +94,35 @@ onMounted(async () => {
         </div>
       </dl>
     </div>
+
+    <div v-if="ready" class="settings-card settings-card--ready">
+      <el-alert
+        class="settings-card__tip"
+        :title="ready.success ? '服务就绪' : '服务未就绪（部分依赖异常）'"
+        :type="ready.success ? 'success' : 'warning'"
+        show-icon
+        :closable="false"
+      />
+      <dl class="settings-list">
+        <div v-for="(value, key) in ready.checks" :key="key" class="settings-row">
+          <dt>
+            <span class="settings-row__label">{{ key }}</span>
+          </dt>
+          <dd>
+            <code :class="{ 'is-error': value !== 'ok' }">{{ value }}</code>
+          </dd>
+        </div>
+      </dl>
+    </div>
+
+    <el-alert
+      v-else-if="readyError"
+      class="settings-card--ready"
+      :title="readyError"
+      type="error"
+      show-icon
+      :closable="false"
+    />
   </div>
 </template>
 
@@ -115,6 +166,10 @@ onMounted(async () => {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 10px;
   background: var(--el-bg-color);
+}
+
+.settings-card--ready {
+  margin-top: 16px;
 }
 
 .settings-card__tip {
@@ -170,6 +225,10 @@ onMounted(async () => {
   color: var(--el-text-color-primary);
   font-size: 13px;
   word-break: break-all;
+}
+
+.settings-row code.is-error {
+  color: var(--el-color-danger);
 }
 
 .settings-view::-webkit-scrollbar {
