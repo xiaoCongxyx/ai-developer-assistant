@@ -11,6 +11,7 @@ from app.services.embedding import EmbeddingService
 from app.services.retrieval import RetrievalService
 from app.services.prompt_builder import PromptBuilder
 from app.services.vector_store import VectorStoreService
+from app.core.config import settings
 from app.providers.qdrant_vector_store import QdrantVectorStore
 from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
 from app.services.tools import set_retrieval_service
@@ -31,7 +32,11 @@ async def init_chat_dependencies() -> None:
     global _vector_store
     embedding_provider = SiliconFlowEmbeddingProvider()
     embedding_service = EmbeddingService(embedding_provider)
-    _vector_store = QdrantVectorStore(host="localhost", port=6333)
+    # 地址统一走配置，避免和 /ready、indexer 各写一套。
+    _vector_store = QdrantVectorStore(
+        host=settings.QDRANT_HOST,
+        port=settings.QDRANT_PORT,
+    )
     vector_store_service = VectorStoreService(_vector_store)
     retrieval_service = RetrievalService(
         embedding_service=embedding_service,
