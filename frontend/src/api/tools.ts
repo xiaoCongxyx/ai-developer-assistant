@@ -35,8 +35,15 @@ interface ToolExecuteResponse {
 
 // 试跑一个已注册工具。
 export async function executeTool(name: string, arguments_: Record<string, unknown> = {}) {
-  return request.post<ToolExecuteResponse, ToolExecuteResponse>("/tools/execute", {
-    name,
-    arguments: arguments_,
-  });
+  // 解释代码要等模型，单独加长超时；列表等短请求仍用全局 10 秒。
+  return request.post<ToolExecuteResponse, ToolExecuteResponse>(
+    "/tools/execute",
+    {
+      name,
+      arguments: arguments_,
+    },
+    {
+      timeout: 60000,
+    },
+  );
 }
