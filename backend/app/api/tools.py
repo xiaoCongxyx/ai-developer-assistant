@@ -4,7 +4,7 @@ from app.services.tools import tool_registry
 
 router = APIRouter(prefix="/tools", tags=["tools"])
 
-@router.get("/")
+@router.get("")
 async def list_tools():
     """
     返回当前进程已注册的工具列表。
