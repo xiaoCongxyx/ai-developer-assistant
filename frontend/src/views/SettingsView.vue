@@ -1,12 +1,194 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { getPublicSettings, type PublicSettings } from '@/api/settings'
+
+const settings = ref<PublicSettings | null>(null)
+const loading = ref(false)
+const loadError = ref('')
+
+const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
+  { key: 'llm_model', label: '对话模型', hint: '聊天与工具调用使用的模型名' },
+  { key: 'llm_base_url', label: '模型服务地址', hint: 'OpenAI 兼容接口的 Base URL' },
+  { key: 'embedding_model', label: '向量模型', hint: '文档向量化使用的 Embedding 模型' },
+  { key: 'qdrant_host', label: 'Qdrant 主机', hint: '向量库存放地址' },
+  { key: 'qdrant_port', label: 'Qdrant 端口', hint: '向量库服务端口' },
+  { key: 'qdrant_collection_name', label: 'Collection', hint: '文档片段所在的集合名' },
+]
+
+onMounted(async () => {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const response = await getPublicSettings()
+    settings.value = response.settings
+  } catch (error) {
+    console.error('加载公开配置失败', error)
+    loadError.value = '配置加载失败，请确认后端已启动'
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
 <template>
-<div class="setting-container">
-  setting-view
-</div>
+  <div class="settings-view">
+    <div class="page-header">
+      <div class="header-left">
+        <h2>系统设置</h2>
+        <p>只读查看当前运行环境。API Key 不会下发到浏览器。</p>
+      </div>
+    </div>
+
+    <div v-if="loading" class="loading-container">
+      <el-skeleton :rows="6" animated />
+    </div>
+
+    <el-alert
+      v-else-if="loadError"
+      :title="loadError"
+      type="error"
+      show-icon
+      :closable="false"
+    />
+
+    <div v-else-if="settings" class="settings-card">
+      <el-alert
+        class="settings-card__tip"
+        title="当前为只读环境画像。修改配置请走服务器环境变量或 .env，而不是这个页面。"
+        type="info"
+        show-icon
+        :closable="false"
+      />
+
+      <dl class="settings-list">
+        <div v-for="row in rows" :key="row.key" class="settings-row">
+          <dt>
+            <span class="settings-row__label">{{ row.label }}</span>
+            <span class="settings-row__hint">{{ row.hint }}</span>
+          </dt>
+          <dd>
+            <code>{{ settings[row.key] }}</code>
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.settings-view {
+  height: 100%;
+  padding: 24px 28px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--el-bg-color-page);
+}
 
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.header-left h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.header-left p {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+}
+
+.loading-container {
+  padding: 20px 8px;
+}
+
+.settings-card {
+  padding: 18px 20px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color);
+}
+
+.settings-card__tip {
+  margin-bottom: 18px;
+}
+
+.settings-list {
+  margin: 0;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: 12px 20px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+}
+
+.settings-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.settings-row:first-of-type {
+  padding-top: 0;
+}
+
+.settings-row__label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.settings-row__hint {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
+
+.settings-row dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+
+.settings-row code {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.settings-view::-webkit-scrollbar {
+  width: 6px;
+}
+
+.settings-view::-webkit-scrollbar-thumb {
+  background: var(--el-border-color-darker);
+  border-radius: 3px;
+}
+
+.settings-view::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 720px) {
+  .settings-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
 </style>
