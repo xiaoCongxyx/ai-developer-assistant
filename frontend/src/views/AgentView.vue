@@ -2,15 +2,54 @@
 import { onMounted, ref } from 'vue'
 import { getTools, type ToolSummary, executeTool } from '@/api/tools'
 
+// 试跑状态
 const runningName = ref('')
 const runResults = ref<Record<string, string>>({})
 const runErrors = ref<Record<string, string>>({})
 const draftArgs = ref<Record<string, Record<string, string>>>({})
 
+// 工具列表
 const tools = ref<ToolSummary[]>([])
+// 加载状态
 const loading = ref(false)
+// 加载错误
 const loadError = ref('')
 
+// 构建参数
+function buildArguments(tool: ToolSummary): Record<string, unknown> | string {
+  ensureDraft(tool)
+  const draft = draftArgs.value[tool.name] ?? {}
+  const properties = tool.parameters.properties ?? {}
+  const args: Record<string, unknown> = {}
+
+  for (const key of Object.keys(properties)) {
+    const raw = draft[key] ?? ''
+    const required = tool.parameters.required?.includes(key) ?? false
+    if (!raw.trim()) {
+      if (required) return `请填写必填参数：${key}`
+      continue
+    }
+
+    const type = properties[key]?.type
+    if (type === 'integer' || type === 'number') {
+      const num = Number(raw)
+      if (Number.isNaN(num)) return `参数 ${key} 需要是数字`
+      args[key] = type === 'integer' ? Math.trunc(num) : num
+      continue
+    }
+    if (type === 'boolean') {
+      if (raw === 'true' || raw === 'false') {
+        args[key] = raw === 'true'
+        continue
+      }
+      return `参数 ${key} 需要填写 true 或 false`
+    }
+    args[key] = raw
+  }
+  return args
+}
+
+// 确保草稿
 function ensureDraft(tool: ToolSummary) {
   if (draftArgs.value[tool.name]) return
   const initial: Record<string, string> = {}
@@ -20,25 +59,23 @@ function ensureDraft(tool: ToolSummary) {
   draftArgs.value[tool.name] = initial
 }
 
+// 获取参数列表
 function paramEntries(tool: ToolSummary) {
   return Object.entries(tool.parameters.properties ?? {})
 }
 
+// 试跑
 async function handleTry(tool: ToolSummary) {
-  ensureDraft(tool)
-  const args = { ...draftArgs.value[tool.name] }
-  for (const key of tool.parameters.required ?? []) {
-    if (!args[key]?.trim()) {
-      runErrors.value[tool.name] = `请填写必填参数：${key}`
-      return
-    }
+  const built = buildArguments(tool)
+  if (typeof built === 'string') {
+    runErrors.value[tool.name] = built
+    return
   }
 
   runningName.value = tool.name
   runErrors.value[tool.name] = ''
   try {
-    // 表单值先全部按字符串提交。数字等类型转换下一步再按 schema 处理。
-    const response = await executeTool(tool.name, args)
+    const response = await executeTool(tool.name, built)
     runResults.value[tool.name] = response.content
   } catch (error) {
     console.error('试跑失败', error)
@@ -88,17 +125,10 @@ onMounted(async () => {
           <label v-for="[paramName, schema] in paramEntries(tool)" :key="paramName">
             {{ paramName }}
             <span v-if="tool.parameters.required?.includes(paramName)">（必填）</span>
-            <input
-              v-model="draftArgs[tool.name]![paramName]"
-              :placeholder="schema.description"
-            />
+            <input v-model="draftArgs[tool.name]![paramName]" :placeholder="schema.description" />
           </label>
         </div>
-        <button
-          v-if="tool.tryable"
-          :disabled="runningName === tool.name"
-          @click="handleTry(tool)"
-        >
+        <button v-if="tool.tryable" :disabled="runningName === tool.name" @click="handleTry(tool)">
           {{ runningName === tool.name ? '试跑中' : '试跑' }}
         </button>
         <p v-if="runErrors[tool.name]">{{ runErrors[tool.name] }}</p>
