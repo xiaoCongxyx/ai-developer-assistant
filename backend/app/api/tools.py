@@ -19,6 +19,7 @@ async def list_tools():
             {
                 "name": item["function"]["name"], # 工具名称
                 "description": item["function"].get("description", ""), # 工具描述
+                "parameters": item["function"].get("parameters", {}), # 工具参数
             }
             for item in tools
         ],
