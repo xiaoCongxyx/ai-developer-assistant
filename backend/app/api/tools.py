@@ -6,37 +6,41 @@ from app.services.tools import tool_registry
 
 router = APIRouter(prefix="/tools", tags=["tools"])
 
+# 试跑先放开没有外部依赖的工具。
+# 检索和代码工具会碰到知识库注入、再调模型，下一步再接。
+# 列表接口和执行接口共用这份名单，避免前后端各写一份。
+_TRYABLE_TOOLS = {"get_current_time", "truncate_content"}
+
+
 @router.get("")
 async def list_tools():
     """
     返回当前进程已注册的工具列表。
 
     Agent 页先用这份清单展示能力。
-    这里不执行工具，只读 schema。
+    tryable 表示当前是否允许在 Agent 页试跑。
     """
     tools = tool_registry.list_tools()
     return {
         "success": True,
         "tools": [
             {
-                "name": item["function"]["name"], # 工具名称
-                "description": item["function"].get("description", ""), # 工具描述
-                "parameters": item["function"].get("parameters", {}), # 工具参数
+                "name": item["function"]["name"],
+                "description": item["function"].get("description", ""),
+                "parameters": item["function"].get("parameters", {}),
+                "tryable": item["function"]["name"] in _TRYABLE_TOOLS,
             }
             for item in tools
         ],
     }
 
+
 class ToolExecuteRequest(BaseModel):
-    """
-    工具执行请求。
-    """
+    """工具执行请求。"""
+
     name: str = Field(description="注册表中的工具名称")
     arguments: dict = Field(default_factory=dict, description="工具参数")
 
-# 试跑先放开没有外部依赖的工具。
-# 检索和代码工具会碰到知识库注入、再调模型，下一步再接。
-_TRYABLE_TOOLS = {"get_current_time", "truncate_content"}
 
 @router.post("/execute")
 async def execute_tool(request: ToolExecuteRequest):
