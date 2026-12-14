@@ -1,5 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
+from app.services.chat_service import execute_registered_tool
 from app.services.tools import tool_registry
 
 router = APIRouter(prefix="/tools", tags=["tools"])
@@ -23,4 +25,42 @@ async def list_tools():
             }
             for item in tools
         ],
+    }
+
+class ToolExecuteRequest(BaseModel):
+    """
+    工具执行请求。
+    """
+    name: str = Field(description="注册表中的工具名称")
+    arguments: dict = Field(default_factory=dict, description="工具参数")
+
+# 试跑先放开没有外部依赖的工具。
+# 检索和代码工具会碰到知识库注入、再调模型，下一步再接。
+_TRYABLE_TOOLS = {"get_current_time", "truncate_content"}
+
+@router.post("/execute")
+async def execute_tool(request: ToolExecuteRequest):
+    """
+    试跑一个已注册工具。
+
+    和聊天共用 execute_registered_tool。
+    这里不注入 knowledge_base_id，也不开启工作流。
+    """
+    if request.name not in _TRYABLE_TOOLS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"当前只支持试跑：{', '.join(sorted(_TRYABLE_TOOLS))}",
+        )
+    if tool_registry.get(request.name) is None:
+        raise HTTPException(status_code=404, detail="工具不存在")
+
+    content, references = await execute_registered_tool(
+        request.name,
+        request.arguments,
+    )
+    return {
+        "success": True,
+        "name": request.name,
+        "content": content,
+        "references": references,
     }
