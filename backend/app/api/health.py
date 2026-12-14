@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Response, status
+from qdrant_client import AsyncQdrantClient
 from sqlalchemy import text
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 
 router = APIRouter(tags=["health"])
@@ -21,12 +23,12 @@ def health():
 
 
 @router.get("/ready")
-def ready(response: Response):
+async def ready(response: Response):
     """
     就绪检查。
 
-    当前只验证数据库能执行一条简单查询。
-    数据库不可用时返回 503，表示暂时不要把流量切过来。
+    当前检查数据库和 Qdrant。
+    任一项失败返回 503，表示暂时不要把流量切过来。
     """
     checks: dict[str, str] = {}
 
@@ -39,6 +41,19 @@ def ready(response: Response):
             db.close()
     except Exception as exc:
         checks["database"] = f"error: {exc}"
+
+    # 探活用短连接，不复用聊天进程里的长连接客户端。
+    client = AsyncQdrantClient(
+        host=settings.QDRANT_HOST,
+        port=settings.QDRANT_PORT,
+    )
+    try:
+        await client.get_collections()
+        checks["qdrant"] = "ok"
+    except Exception as exc:
+        checks["qdrant"] = f"error: {exc}"
+    finally:
+        await client.close()
 
     all_ok = all(value == "ok" for value in checks.values())
     if not all_ok:
