@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getTools, type ToolSummary, executeTool } from '@/api/tools'
+import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
 
 // 试跑状态
 const runningName = ref('')
 const runResults = ref<Record<string, string>>({})
 const runErrors = ref<Record<string, string>>({})
+const runReferences = ref<Record<string, ToolReference[]>>({})
 const draftArgs = ref<Record<string, Record<string, string>>>({})
 
 // 工具列表
@@ -77,6 +78,8 @@ async function handleTry(tool: ToolSummary) {
   try {
     const response = await executeTool(tool.name, built)
     runResults.value[tool.name] = response.content
+    // 检索会带 references；其他工具通常是 null，按空列表展示。
+    runReferences.value[tool.name] = response.references ?? []
   } catch (error) {
     console.error('试跑失败', error)
     runErrors.value[tool.name] = '试跑失败，请确认后端已启动'
@@ -133,6 +136,16 @@ onMounted(async () => {
         </button>
         <p v-if="runErrors[tool.name]">{{ runErrors[tool.name] }}</p>
         <pre v-if="runResults[tool.name]">{{ runResults[tool.name] }}</pre>
+        <div v-if="(runReferences[tool.name] ?? []).length > 0">
+          <p>引用</p>
+          <ul>
+            <li v-for="item in runReferences[tool.name]" :key="item.chunk_id">
+              {{ item.document_name || '未命名文档' }}
+              <span v-if="item.score != null">（{{ item.score.toFixed(4) }}）</span>
+              <p>{{ item.content }}</p>
+            </li>
+          </ul>
+        </div>
       </li>
     </ul>
   </div>

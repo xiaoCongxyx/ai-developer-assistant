@@ -19,6 +19,15 @@ interface ToolListResponse {
   tools: ToolSummary[];
 }
 
+// 工具引用。
+export interface ToolReference {
+  chunk_id?: number;
+  document_name?: string;
+  knowledge_base_name?: string;
+  score?: number;
+  content?: string;
+}
+
 // 获取当前进程已注册的工具列表。
 export async function getTools() {
   // 实际可访问路径是 /tools。带尾部斜杠会 307，浏览器跨域时跟不过去。
@@ -30,7 +39,7 @@ interface ToolExecuteResponse {
   success: boolean;
   name: string;
   content: string;
-  references: unknown;
+  references: ToolReference[] | null;
 }
 
 // 试跑一个已注册工具。
