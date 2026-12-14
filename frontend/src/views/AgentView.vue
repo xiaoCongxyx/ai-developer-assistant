@@ -1,10 +1,36 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getTools, type ToolSummary } from '@/api/tools'
+import { getTools, type ToolSummary, executeTool } from '@/api/tools'
+
+const TRYABLE_TOOLS = new Set(['get_current_time', 'truncate_content'])
+
+const runningName = ref('')
+const runResults = ref<Record<string, string>>({})
+const runErrors = ref<Record<string, string>>({})
 
 const tools = ref<ToolSummary[]>([])
 const loading = ref(false)
 const loadError = ref('')
+
+function canTry(name: string) {
+  return TRYABLE_TOOLS.has(name)
+}
+
+async function handleTry(tool: ToolSummary) {
+  runningName.value = tool.name
+  runErrors.value[tool.name] = ''
+  try {
+    const args =
+      tool.name === 'truncate_content' ? { content: '前端转 AI 应用开发。'.repeat(40) } : {}
+    const response = await executeTool(tool.name, args)
+    runResults.value[tool.name] = response.content
+  } catch (error) {
+    console.error('试跑失败', error)
+    runErrors.value[tool.name] = '试跑失败，请确认后端已启动'
+  } finally {
+    runningName.value = ''
+  }
+}
 
 onMounted(async () => {
   loading.value = true
@@ -39,6 +65,15 @@ onMounted(async () => {
             ：{{ schema.description }}
           </li>
         </ul>
+        <button
+          v-if="canTry(tool.name)"
+          :disabled="runningName === tool.name"
+          @click="handleTry(tool)"
+        >
+          {{ runningName === tool.name ? '试跑中' : '试跑' }}
+        </button>
+        <p v-if="runErrors[tool.name]">{{ runErrors[tool.name] }}</p>
+        <pre v-if="runResults[tool.name]">{{ runResults[tool.name] }}</pre>
       </li>
     </ul>
   </div>

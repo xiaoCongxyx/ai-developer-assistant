@@ -1,5 +1,6 @@
 import request from "@/utils/request";
 
+// 工具摘要。
 export interface ToolSummary {
   name: string;
   description: string;
@@ -10,12 +11,30 @@ export interface ToolSummary {
   };
 }
 
+// 获取当前进程已注册的工具列表。
 interface ToolListResponse {
   success: boolean;
   tools: ToolSummary[];
 }
 
+// 获取当前进程已注册的工具列表。
 export async function getTools() {
   // 实际可访问路径是 /tools。带尾部斜杠会 307，浏览器跨域时跟不过去。
   return request.get<ToolListResponse, ToolListResponse>("/tools");
+}
+
+// 工具执行响应。
+interface ToolExecuteResponse {
+  success: boolean;
+  name: string;
+  content: string;
+  references: unknown;
+}
+
+// 试跑一个已注册工具。
+export async function executeTool(name: string, arguments_: Record<string, unknown> = {}) {
+  return request.post<ToolExecuteResponse, ToolExecuteResponse>("/tools/execute", {
+    name,
+    arguments: arguments_,
+  });
 }
