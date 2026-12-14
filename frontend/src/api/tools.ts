@@ -3,6 +3,11 @@ import request from "@/utils/request";
 export interface ToolSummary {
   name: string;
   description: string;
+  parameters: {
+    type?: string;
+    properties?: Record<string, { type?: string; description?: string }>;
+    required?: string[];
+  };
 }
 
 interface ToolListResponse {
