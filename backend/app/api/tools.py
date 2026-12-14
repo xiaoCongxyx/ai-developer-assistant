@@ -7,15 +7,38 @@ from app.services.tools import tool_registry
 router = APIRouter(prefix="/tools", tags=["tools"])
 
 # 列表接口和执行接口共用这份名单，避免前后端各写一份。
-# list_documents 自己管数据库会话，不传 knowledge_base_id 时列出全部文档。
-# search_knowledge_base 还要处理查询词和库范围，下一步再接。
+# search_knowledge_base 的 knowledge_base_id 只在 Agent 列表里补齐，
+# 不改注册表，避免聊天模型重新填库 ID。
 _TRYABLE_TOOLS = {
     "get_current_time",
     "truncate_content",
     "explain_code",
     "generate_code",
     "list_documents",
+    "search_knowledge_base",
 }
+
+
+def _agent_parameters(name: str, parameters: dict) -> dict:
+    """
+    给 Agent 页看的参数。
+
+    注册表 schema 仍给模型用。检索的 knowledge_base_id
+    只在控制台出现，避免聊天里的模型重新填库 ID。
+    """
+    if name != "search_knowledge_base":
+        return parameters
+
+    properties = dict(parameters.get("properties") or {})
+    properties["knowledge_base_id"] = {
+        "type": "integer",
+        "description": "可选。知识库 ID；不填则搜索全部知识库。",
+    }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(parameters.get("required") or []),
+    }
 
 
 @router.get("")
@@ -33,7 +56,10 @@ async def list_tools():
             {
                 "name": item["function"]["name"],
                 "description": item["function"].get("description", ""),
-                "parameters": item["function"].get("parameters", {}),
+                "parameters": _agent_parameters(
+                    item["function"]["name"],
+                    item["function"].get("parameters", {}),
+                ),
                 "tryable": item["function"]["name"] in _TRYABLE_TOOLS,
             }
             for item in tools
@@ -54,7 +80,8 @@ async def execute_tool(request: ToolExecuteRequest):
     试跑一个已注册工具。
 
     和聊天共用 execute_registered_tool。
-    这里不注入 knowledge_base_id，也不开启工作流。
+    检索若带了 knowledge_base_id，直接传给工具；
+    不带则搜索全部知识库。这里不做聊天侧的自动注入。
     """
     if request.name not in _TRYABLE_TOOLS:
         raise HTTPException(
