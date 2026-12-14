@@ -16,6 +16,10 @@ const loading = ref(false)
 // 加载错误
 const loadError = ref('')
 
+function isLongTextParam(paramName: string) {
+  return ['code', 'content', 'requirement', 'query'].includes(paramName)
+}
+
 // 构建参数
 function buildArguments(tool: ToolSummary): Record<string, unknown> | string {
   ensureDraft(tool)
@@ -107,46 +111,315 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="agent-container">
-    <h2>可用工具</h2>
-    <p v-if="loading">加载中</p>
-    <p v-else-if="loadError">{{ loadError }}</p>
-    <p v-else-if="tools.length === 0">当前没有已注册工具</p>
-    <ul v-else>
-      <li v-for="tool in tools" :key="tool.name">
-        <strong>{{ tool.name }}</strong>
-        <p>{{ tool.description }}</p>
-        <p v-if="Object.keys(tool.parameters.properties ?? {}).length === 0">无参数</p>
-        <ul v-else>
-          <li v-for="(schema, paramName) in tool.parameters.properties" :key="paramName">
-            {{ paramName }}
-            <span v-if="tool.parameters.required?.includes(String(paramName))">（必填）</span>
-            ：{{ schema.description }}
-          </li>
-        </ul>
-        <div v-if="tool.tryable && draftArgs[tool.name] && paramEntries(tool).length > 0">
-          <label v-for="[paramName, schema] in paramEntries(tool)" :key="paramName">
-            {{ paramName }}
-            <span v-if="tool.parameters.required?.includes(paramName)">（必填）</span>
-            <input v-model="draftArgs[tool.name]![paramName]" :placeholder="schema.description" />
-          </label>
-        </div>
-        <button v-if="tool.tryable" :disabled="runningName === tool.name" @click="handleTry(tool)">
-          {{ runningName === tool.name ? '试跑中' : '试跑' }}
-        </button>
-        <p v-if="runErrors[tool.name]">{{ runErrors[tool.name] }}</p>
-        <pre v-if="runResults[tool.name]">{{ runResults[tool.name] }}</pre>
-        <div v-if="(runReferences[tool.name] ?? []).length > 0">
-          <p>引用</p>
-          <ul>
+  <div class="agent-view">
+    <div class="page-header">
+      <div class="header-left">
+        <h2>智能体工具</h2>
+        <p>查看已注册工具，并在控制台试跑。模型契约与控制台表单可以不同。</p>
+      </div>
+    </div>
+
+    <div v-if="loading" class="loading-container">
+      <el-skeleton :rows="5" animated />
+    </div>
+
+    <el-alert
+      v-else-if="loadError"
+      :title="loadError"
+      type="error"
+      show-icon
+      :closable="false"
+    />
+
+    <el-empty v-else-if="tools.length === 0" description="当前没有已注册工具" />
+
+    <div v-else class="tool-list">
+      <article v-for="tool in tools" :key="tool.name" class="tool-card">
+        <header class="tool-card__header">
+          <div class="tool-card__title">
+            <h3>{{ tool.name }}</h3>
+            <el-tag v-if="tool.tryable" size="small" type="success">可试跑</el-tag>
+            <el-tag v-else size="small" type="info">仅展示</el-tag>
+          </div>
+          <p class="tool-card__description">{{ tool.description }}</p>
+        </header>
+
+        <section class="tool-card__section">
+          <h4>参数契约</h4>
+          <p v-if="Object.keys(tool.parameters.properties ?? {}).length === 0" class="muted">
+            无参数
+          </p>
+          <ul v-else class="param-list">
+            <li v-for="(schema, paramName) in tool.parameters.properties" :key="paramName">
+              <code>{{ paramName }}</code>
+              <span v-if="tool.parameters.required?.includes(String(paramName))" class="required">
+                必填
+              </span>
+              <span class="muted">{{ schema.description }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section
+          v-if="tool.tryable && draftArgs[tool.name] && paramEntries(tool).length > 0"
+          class="tool-card__section"
+        >
+          <h4>试跑参数</h4>
+          <div class="try-form">
+            <label
+              v-for="[paramName, schema] in paramEntries(tool)"
+              :key="paramName"
+              class="try-field"
+            >
+              <span class="try-field__label">
+                {{ paramName }}
+                <span v-if="tool.parameters.required?.includes(paramName)" class="required">
+                  必填
+                </span>
+              </span>
+              <el-input
+                v-if="isLongTextParam(paramName)"
+                v-model="draftArgs[tool.name]![paramName]"
+                type="textarea"
+                :rows="6"
+                :placeholder="schema.description"
+              />
+              <el-input
+                v-else
+                v-model="draftArgs[tool.name]![paramName]"
+                :placeholder="schema.description"
+              />
+            </label>
+          </div>
+        </section>
+
+        <footer v-if="tool.tryable" class="tool-card__actions">
+          <el-button
+            type="primary"
+            :loading="runningName === tool.name"
+            @click="handleTry(tool)"
+          >
+            {{ runningName === tool.name ? '试跑中' : '试跑' }}
+          </el-button>
+        </footer>
+
+        <el-alert
+          v-if="runErrors[tool.name]"
+          class="tool-card__alert"
+          :title="runErrors[tool.name]"
+          type="error"
+          show-icon
+          :closable="false"
+        />
+
+        <section v-if="runResults[tool.name]" class="tool-card__section">
+          <h4>输出</h4>
+          <pre class="result-block">{{ runResults[tool.name] }}</pre>
+        </section>
+
+        <section
+          v-if="(runReferences[tool.name] ?? []).length > 0"
+          class="tool-card__section"
+        >
+          <h4>引用</h4>
+          <ul class="reference-list">
             <li v-for="item in runReferences[tool.name]" :key="item.chunk_id">
-              {{ item.document_name || '未命名文档' }}
-              <span v-if="item.score != null">（{{ item.score.toFixed(4) }}）</span>
+              <div class="reference-list__meta">
+                <strong>{{ item.document_name || '未命名文档' }}</strong>
+                <span v-if="item.score != null" class="muted">
+                  {{ item.score.toFixed(4) }}
+                </span>
+              </div>
               <p>{{ item.content }}</p>
             </li>
           </ul>
-        </div>
-      </li>
-    </ul>
+        </section>
+      </article>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.agent-view {
+  height: 100%;
+  padding: 24px 28px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--el-bg-color-page);
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.header-left h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.header-left p {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+}
+
+.loading-container {
+  padding: 20px 8px;
+}
+
+.tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tool-card {
+  padding: 18px 20px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color);
+}
+
+.tool-card__header {
+  margin-bottom: 14px;
+}
+
+.tool-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tool-card__title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.tool-card__description {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+}
+
+.tool-card__section {
+  margin-top: 14px;
+}
+
+.tool-card__section h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+}
+
+.param-list,
+.reference-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.param-list li,
+.reference-list li {
+  margin-bottom: 8px;
+  line-height: 1.5;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+
+.param-list code {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  font-size: 12px;
+}
+
+.required {
+  margin-right: 6px;
+  color: var(--el-color-danger);
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--el-text-color-secondary);
+}
+
+.try-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.try-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.try-field__label {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.tool-card__actions {
+  margin-top: 14px;
+}
+
+.tool-card__alert {
+  margin-top: 12px;
+}
+
+.result-block {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.reference-list__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.reference-list p {
+  margin: 0;
+  color: var(--el-text-color-regular);
+}
+
+.agent-view::-webkit-scrollbar {
+  width: 6px;
+}
+
+.agent-view::-webkit-scrollbar-thumb {
+  background: var(--el-border-color-darker);
+  border-radius: 3px;
+}
+
+.agent-view::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:deep(.el-empty) {
+  margin: 40px 0;
+}
+</style>
