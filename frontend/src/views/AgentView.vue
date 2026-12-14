@@ -2,8 +2,6 @@
 import { onMounted, ref } from 'vue'
 import { getTools, type ToolSummary, executeTool } from '@/api/tools'
 
-const TRYABLE_TOOLS = new Set(['get_current_time', 'truncate_content'])
-
 const runningName = ref('')
 const runResults = ref<Record<string, string>>({})
 const runErrors = ref<Record<string, string>>({})
@@ -12,10 +10,6 @@ const draftArgs = ref<Record<string, Record<string, string>>>({})
 const tools = ref<ToolSummary[]>([])
 const loading = ref(false)
 const loadError = ref('')
-
-function canTry(name: string) {
-  return TRYABLE_TOOLS.has(name)
-}
 
 function ensureDraft(tool: ToolSummary) {
   if (draftArgs.value[tool.name]) return
@@ -61,7 +55,7 @@ onMounted(async () => {
     const response = await getTools()
     tools.value = response.tools
     for (const tool of tools.value) {
-      if (canTry(tool.name)) ensureDraft(tool)
+      if (tool.tryable) ensureDraft(tool)
     }
   } catch (error) {
     console.error('加载工具列表失败', error)
@@ -90,7 +84,7 @@ onMounted(async () => {
             ：{{ schema.description }}
           </li>
         </ul>
-        <div v-if="canTry(tool.name) && draftArgs[tool.name] && paramEntries(tool).length > 0">
+        <div v-if="tool.tryable && draftArgs[tool.name] && paramEntries(tool).length > 0">
           <label v-for="[paramName, schema] in paramEntries(tool)" :key="paramName">
             {{ paramName }}
             <span v-if="tool.parameters.required?.includes(paramName)">（必填）</span>
@@ -101,7 +95,7 @@ onMounted(async () => {
           </label>
         </div>
         <button
-          v-if="canTry(tool.name)"
+          v-if="tool.tryable"
           :disabled="runningName === tool.name"
           @click="handleTry(tool)"
         >

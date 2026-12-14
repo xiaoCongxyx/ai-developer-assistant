@@ -9,6 +9,8 @@ export interface ToolSummary {
     properties?: Record<string, { type?: string; description?: string }>;
     required?: string[];
   };
+  // 是否允许在 Agent 页试跑。策略由后端决定。
+  tryable: boolean;
 }
 
 // 获取当前进程已注册的工具列表。
