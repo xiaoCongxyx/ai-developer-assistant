@@ -7,13 +7,14 @@ from app.services.tools import tool_registry
 router = APIRouter(prefix="/tools", tags=["tools"])
 
 # 列表接口和执行接口共用这份名单，避免前后端各写一份。
-# explain_code / generate_code 会再调模型，但不需要知识库注入。
-# 检索类工具下一步再接。
+# list_documents 自己管数据库会话，不传 knowledge_base_id 时列出全部文档。
+# search_knowledge_base 还要处理查询词和库范围，下一步再接。
 _TRYABLE_TOOLS = {
     "get_current_time",
     "truncate_content",
     "explain_code",
     "generate_code",
+    "list_documents",
 }
 
 
