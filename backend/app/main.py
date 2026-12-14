@@ -11,6 +11,7 @@ from app.api.prompt import router as prompt_router
 from app.api.knowledge_base import router as knowledge_base_router
 from app.api.document import router as document_router
 from app.api.tools import router as tools_router
+from app.api.settings import router as settings_router
 
 from app.core.database_init import init_database
 
@@ -47,3 +48,4 @@ app.include_router(prompt_router)
 app.include_router(knowledge_base_router)
 app.include_router(document_router)
 app.include_router(tools_router)
+app.include_router(settings_router)
