@@ -60,24 +60,6 @@ def get_db():
         db.close()
 
 
-"""
-def get_document_indexer() -> DocumentIndexer:
-    # 负责组装文档索引所需的基础设施。
-    embedding_provider = SiliconFlowEmbeddingProvider()
-
-    embedding_service = EmbeddingService(embedding_provider)
-
-    vector_store = QdrantVectorStore(
-        host="localhost",
-        port=6333
-    )
-
-    vector_store_service = VectorStoreService(vector_store)
-
-    return DocumentIndexer(embedding_service, vector_store_service)
-"""
-
-
 # FastAPI 的 Depends 用来处理依赖注入。
 #
 # 当前这里最典型的依赖就是：
