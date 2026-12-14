@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
+import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
+
+const knowledgeBaseStore = useKnowledgeBaseStore()
+const { knowledgeBases } = storeToRefs(knowledgeBaseStore)
 
 // 试跑状态
 const runningName = ref('')
@@ -18,6 +23,10 @@ const loadError = ref('')
 
 function isLongTextParam(paramName: string) {
   return ['code', 'content', 'requirement', 'query'].includes(paramName)
+}
+
+function isKnowledgeBaseIdParam(paramName: string) {
+  return paramName === 'knowledge_base_id'
 }
 
 // 构建参数
@@ -96,7 +105,11 @@ onMounted(async () => {
   loading.value = true
   loadError.value = ''
   try {
-    const response = await getTools()
+    // 知识库列表失败时 store 会兜底成 []，不阻断工具列表。
+    const [response] = await Promise.all([
+      getTools(),
+      knowledgeBaseStore.fetchKnowledgeBases(),
+    ])
     tools.value = response.tools
     for (const tool of tools.value) {
       if (tool.tryable) ensureDraft(tool)
@@ -184,6 +197,20 @@ onMounted(async () => {
                 :rows="6"
                 :placeholder="schema.description"
               />
+              <el-select
+                v-else-if="isKnowledgeBaseIdParam(paramName)"
+                v-model="draftArgs[tool.name]![paramName]"
+                clearable
+                filterable
+                placeholder="不选则不限制知识库"
+              >
+                <el-option
+                  v-for="item in knowledgeBases"
+                  :key="item.id"
+                  :label="`${item.name}（${item.id}）`"
+                  :value="String(item.id)"
+                />
+              </el-select>
               <el-input
                 v-else
                 v-model="draftArgs[tool.name]![paramName]"
@@ -366,6 +393,10 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.try-field :deep(.el-select) {
+  width: 100%;
 }
 
 .try-field__label {
