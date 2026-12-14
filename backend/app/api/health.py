@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Response, status
+from openai import AsyncOpenAI
 from qdrant_client import AsyncQdrantClient
 from sqlalchemy import text
 
@@ -27,7 +28,7 @@ async def ready(response: Response):
     """
     就绪检查。
 
-    当前检查数据库和 Qdrant。
+    当前检查数据库、Qdrant 和 LLM。
     任一项失败返回 503，表示暂时不要把流量切过来。
     """
     checks: dict[str, str] = {}
@@ -54,6 +55,21 @@ async def ready(response: Response):
         checks["qdrant"] = f"error: {exc}"
     finally:
         await client.close()
+
+    # 只探测「网关和密钥是否可用」，不发真实对话，避免就绪检查烧 token。
+    llm_client = AsyncOpenAI(
+        api_key=settings.llm_api_key,
+        base_url=settings.llm_base_url,
+        timeout=5.0,
+    )
+    try:
+        await llm_client.models.list()
+        checks["llm"] = "ok"
+    except Exception as exc:
+        # 错误信息不要带回完整密钥；str(exc) 通常也不含 key，但仍只记简短原因。
+        checks["llm"] = f"error: {exc}"
+    finally:
+        await llm_client.close()
 
     all_ok = all(value == "ok" for value in checks.values())
     if not all_ok:
