@@ -4,6 +4,7 @@
 """
 
 import asyncio
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.retrieval import RetrievalService
 from app.services.embedding import EmbeddingService
@@ -31,7 +32,11 @@ async def evaluate():
     embedding_provider = SiliconFlowEmbeddingProvider()
     embedding_service = EmbeddingService(embedding_provider)
 
-    vector_store = QdrantVectorStore(host="localhost", port=6333)
+    # 与运行时同一套配置，避免评估连错环境。
+    vector_store = QdrantVectorStore(
+        host=settings.QDRANT_HOST,
+        port=settings.QDRANT_PORT,
+    )
     vector_store_service = VectorStoreService(vector_store)
 
     retrieval_service = RetrievalService(
