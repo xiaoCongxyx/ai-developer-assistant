@@ -7,6 +7,7 @@ const TRYABLE_TOOLS = new Set(['get_current_time', 'truncate_content'])
 const runningName = ref('')
 const runResults = ref<Record<string, string>>({})
 const runErrors = ref<Record<string, string>>({})
+const draftArgs = ref<Record<string, Record<string, string>>>({})
 
 const tools = ref<ToolSummary[]>([])
 const loading = ref(false)
@@ -16,12 +17,33 @@ function canTry(name: string) {
   return TRYABLE_TOOLS.has(name)
 }
 
+function ensureDraft(tool: ToolSummary) {
+  if (draftArgs.value[tool.name]) return
+  const initial: Record<string, string> = {}
+  for (const key of Object.keys(tool.parameters.properties ?? {})) {
+    initial[key] = ''
+  }
+  draftArgs.value[tool.name] = initial
+}
+
+function paramEntries(tool: ToolSummary) {
+  return Object.entries(tool.parameters.properties ?? {})
+}
+
 async function handleTry(tool: ToolSummary) {
+  ensureDraft(tool)
+  const args = { ...draftArgs.value[tool.name] }
+  for (const key of tool.parameters.required ?? []) {
+    if (!args[key]?.trim()) {
+      runErrors.value[tool.name] = `请填写必填参数：${key}`
+      return
+    }
+  }
+
   runningName.value = tool.name
   runErrors.value[tool.name] = ''
   try {
-    const args =
-      tool.name === 'truncate_content' ? { content: '前端转 AI 应用开发。'.repeat(40) } : {}
+    // 表单值先全部按字符串提交。数字等类型转换下一步再按 schema 处理。
     const response = await executeTool(tool.name, args)
     runResults.value[tool.name] = response.content
   } catch (error) {
@@ -38,6 +60,9 @@ onMounted(async () => {
   try {
     const response = await getTools()
     tools.value = response.tools
+    for (const tool of tools.value) {
+      if (canTry(tool.name)) ensureDraft(tool)
+    }
   } catch (error) {
     console.error('加载工具列表失败', error)
     loadError.value = '工具列表加载失败，请确认后端已启动'
@@ -65,6 +90,16 @@ onMounted(async () => {
             ：{{ schema.description }}
           </li>
         </ul>
+        <div v-if="canTry(tool.name) && draftArgs[tool.name] && paramEntries(tool).length > 0">
+          <label v-for="[paramName, schema] in paramEntries(tool)" :key="paramName">
+            {{ paramName }}
+            <span v-if="tool.parameters.required?.includes(paramName)">（必填）</span>
+            <input
+              v-model="draftArgs[tool.name]![paramName]"
+              :placeholder="schema.description"
+            />
+          </label>
+        </div>
         <button
           v-if="canTry(tool.name)"
           :disabled="runningName === tool.name"
