@@ -9,6 +9,7 @@ const loadError = ref('')
 
 const ready = ref<ReadyResponse | null>(null)
 const readyError = ref('')
+const readyLoading = ref(false)
 
 const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'llm_model', label: '对话模型', hint: '聊天与工具调用使用的模型名' },
@@ -20,6 +21,7 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
 ]
 
 async function loadReady() {
+  readyLoading.value = true
   readyError.value = ''
   try {
     ready.value = await getReady()
@@ -32,6 +34,8 @@ async function loadReady() {
     }
     console.error('加载就绪状态失败', error)
     readyError.value = '就绪状态加载失败，请确认后端已启动'
+  } finally {
+    readyLoading.value = false
   }
 }
 
@@ -59,6 +63,7 @@ onMounted(async () => {
         <h2>系统设置</h2>
         <p>只读查看当前运行环境。API Key 不会下发到浏览器。</p>
       </div>
+      <el-button :loading="readyLoading" @click="loadReady">刷新就绪状态</el-button>
     </div>
 
     <div v-if="loading" class="loading-container">
