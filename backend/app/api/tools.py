@@ -7,8 +7,8 @@ from app.services.tools import tool_registry
 router = APIRouter(prefix="/tools", tags=["tools"])
 
 # 列表接口和执行接口共用这份名单，避免前后端各写一份。
-# search_knowledge_base 的 knowledge_base_id 只在 Agent 列表里补齐，
-# 不改注册表，避免聊天模型重新填库 ID。
+# search_knowledge_base / list_documents 的 knowledge_base_id
+# 只在 Agent 列表里补齐，不改注册表，避免聊天模型重新填库 ID。
 _TRYABLE_TOOLS = {
     "get_current_time",
     "truncate_content",
@@ -23,16 +23,16 @@ def _agent_parameters(name: str, parameters: dict) -> dict:
     """
     给 Agent 页看的参数。
 
-    注册表 schema 仍给模型用。检索的 knowledge_base_id
-    只在控制台出现，避免聊天里的模型重新填库 ID。
+    注册表 schema 仍给模型用。knowledge_base_id 只在控制台出现，
+    避免聊天里的模型重新填库 ID。
     """
-    if name != "search_knowledge_base":
+    if name not in {"search_knowledge_base", "list_documents"}:
         return parameters
 
     properties = dict(parameters.get("properties") or {})
     properties["knowledge_base_id"] = {
         "type": "integer",
-        "description": "可选。知识库 ID；不填则搜索全部知识库。",
+        "description": "可选。知识库 ID；不填则不限制知识库。",
     }
     return {
         "type": "object",
