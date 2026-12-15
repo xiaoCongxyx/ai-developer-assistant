@@ -52,7 +52,11 @@ const router = createRouter({
           component: () => import('@/views/SettingsView.vue')
         }
       ]
-    }    
+    },{
+      path: '/login',
+      name: 'Login',
+      component: () => import('@/views/LoginView.vue'),
+    }  
   ],
 })
 

@@ -1,0 +1,115 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const router = useRouter()
+const authStore = useAuthStore()
+
+const form = reactive({
+  username: '',
+  password: '',
+})
+const loading = ref(false)
+const errorMessage = ref('')
+
+async function handleSubmit() {
+  errorMessage.value = ''
+  if (!form.username.trim() || !form.password) {
+    errorMessage.value = '请输入用户名和密码'
+    return
+  }
+
+  loading.value = true
+  try {
+    await authStore.login({
+      username: form.username.trim(),
+      password: form.password,
+    })
+    await router.push('/chat')
+  } catch (error) {
+    console.error('登录失败', error)
+    errorMessage.value = '用户名或密码错误'
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="login-page">
+    <form class="login-card" @submit.prevent="handleSubmit">
+      <h1>登录</h1>
+      <p class="login-card__hint">使用已注册账号换取访问令牌</p>
+
+      <label class="field">
+        <span>用户名</span>
+        <el-input v-model="form.username" autocomplete="username" />
+      </label>
+
+      <label class="field">
+        <span>密码</span>
+        <el-input
+          v-model="form.password"
+          type="password"
+          show-password
+          autocomplete="current-password"
+        />
+      </label>
+
+      <el-alert
+        v-if="errorMessage"
+        :title="errorMessage"
+        type="error"
+        show-icon
+        :closable="false"
+      />
+
+      <el-button type="primary" native-type="submit" :loading="loading" style="width: 100%">
+        登录
+      </el-button>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--el-bg-color-page);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 24px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px;
+  background: var(--el-bg-color);
+}
+
+.login-card h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.login-card__hint {
+  margin: 0 0 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+</style>
