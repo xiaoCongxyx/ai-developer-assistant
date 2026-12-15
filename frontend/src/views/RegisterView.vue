@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { register as registerApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { resolveSafeRedirect } from '@/utils/safeRedirect'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -14,19 +15,6 @@ const form = reactive({
 })
 const loading = ref(false)
 const errorMessage = ref('')
-
-function resolveRedirect() {
-  const rawRedirect = router.currentRoute.value.query.redirect
-  // 只接受站内相对路径，避免开放重定向。
-  if (
-    typeof rawRedirect === 'string' &&
-    rawRedirect.startsWith('/') &&
-    !rawRedirect.startsWith('//')
-  ) {
-    return rawRedirect
-  }
-  return '/chat'
-}
 
 function readErrorDetail(error: unknown) {
   const axiosError = error as { response?: { data?: { detail?: string } } }
@@ -58,7 +46,7 @@ async function handleSubmit() {
     // 先创建用户，再立刻登录拿 token，少一次手动登录。
     await registerApi({ username, email, password })
     await authStore.login({ username, password })
-    await router.push(resolveRedirect())
+    await router.push(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error) {
     console.error('注册失败', error)
     errorMessage.value = readErrorDetail(error)

@@ -1,38 +1,73 @@
-import axios from "axios";
-import { getAccessToken } from "./authToken";
+import axios from 'axios'
+import { clearAccessToken, getAccessToken } from './authToken'
 
 const request = axios.create({
   baseURL: 'http://127.0.0.1:8000',
-  timeout: 10000
+  timeout: 10000,
 })
 
 // 请求拦截器
 request.interceptors.request.use(
-  config => {
-    // 获取 access token
-    const token = getAccessToken();
-    // 如果 token 存在，则设置 Authorization 头
+  (config) => {
+    const token = getAccessToken()
     if (token) {
-      // 设置 Authorization 头
-      config.headers.Authorization = `Bearer ${token}`;
+      config.headers.Authorization = `Bearer ${token}`
     }
     return config
   },
-  error => {
-    return Promise.reject(error)
-  }
+  (error) => Promise.reject(error),
 )
+
+function getBearerTokenFromConfig(error: {
+  config?: { headers?: { Authorization?: string } }
+}) {
+  const authHeader = String(error.config?.headers?.Authorization ?? '')
+  if (!authHeader.toLowerCase().startsWith('bearer ')) {
+    return ''
+  }
+  return authHeader.slice('Bearer '.length).trim()
+}
 
 // 响应拦截器
 request.interceptors.response.use(
-  response => {
-    return response.data
-  },
-  error => {
+  (response) => response.data,
+  (error) => {
     console.error('API Error', error)
-    return Promise.reject(error)
-  }
-)
 
+    const status = error.response?.status
+    const url = String(error.config?.url ?? '')
+    // 登录失败也是 401，不能当成「会话过期」清掉刚要登录的流程。
+    const isAuthCredentialRequest =
+      url.includes('/auth/login') || url.includes('/auth/register')
+
+    if (status === 401 && !isAuthCredentialRequest) {
+      const requestToken = getBearerTokenFromConfig(error)
+      const currentToken = getAccessToken()
+
+      // 只清理「这次失败请求用的那个 token」。
+      // 避免 bootstrap 旧请求的异步收尾，把新登录会话清掉。
+      if (requestToken && currentToken === requestToken) {
+        clearAccessToken()
+        void import('@/stores/auth').then(({ useAuthStore }) => {
+          // 若期间已经写入新 token，不要再 logout。
+          if (getAccessToken()) return
+          useAuthStore().logout()
+        })
+      }
+
+      const onAuthPage =
+        window.location.pathname.startsWith('/login') ||
+        window.location.pathname.startsWith('/register')
+      if (!onAuthPage) {
+        const redirect = encodeURIComponent(
+          window.location.pathname + window.location.search,
+        )
+        window.location.assign(`/login?redirect=${redirect}`)
+      }
+    }
+
+    return Promise.reject(error)
+  },
+)
 
 export default request

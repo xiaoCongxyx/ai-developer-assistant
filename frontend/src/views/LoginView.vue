@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { resolveSafeRedirect } from '@/utils/safeRedirect'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -27,16 +28,7 @@ async function handleSubmit() {
       password: form.password,
     })
 
-    // 获取重定向地址
-    const rawRedirect = router.currentRoute.value.query.redirect
-    // 如果重定向地址不合法，则跳转到首页
-    const redirect =
-      typeof rawRedirect === 'string' &&
-      rawRedirect.startsWith('/') &&
-      !rawRedirect.startsWith('//')
-        ? rawRedirect
-        : '/chat'
-    await router.push(redirect)
+    await router.push(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error) {
     console.error('登录失败', error)
     errorMessage.value = '用户名或密码错误'
