@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
 from app.schemas.prompt import PromptCreate, PromptResponse, PromptUpdate
 from app.services.prompt import (
     create_prompt,
@@ -23,10 +24,11 @@ router = APIRouter(
 )
 def create_prompt_api(
   data: PromptCreate,
-  db: Session = Depends(get_db)
+  db: Session = Depends(get_db),
+  _user: User = Depends(get_current_user),
 ):
   """
-  创建prompt
+  创建prompt。写操作需要登录。
   """
 
   return create_prompt(db, data)
@@ -73,9 +75,10 @@ def update_prompt_api(
   prompt_id: int,
   data: PromptUpdate,
   db: Session = Depends(get_db),
+  _user: User = Depends(get_current_user),
 ):
   """
-  更新 Prompt
+  更新 Prompt。写操作需要登录。
   """
   prompt = get_prompt(db, prompt_id)
 
@@ -94,9 +97,10 @@ def update_prompt_api(
 def set_default_prompt_api(
   prompt_id: int,
   db: Session = Depends(get_db),
+  _user: User = Depends(get_current_user),
 ):
   """
-  设置默认 Prompt
+  设置默认 Prompt。写操作需要登录。
   """
   prompt = get_prompt(db, prompt_id)
 
@@ -113,10 +117,11 @@ def set_default_prompt_api(
 )
 def delete_prompt_api(
   prompt_id: int,
-  db: Session = Depends(get_db)
+  db: Session = Depends(get_db),
+  _user: User = Depends(get_current_user),
 ):
   """
-  删除 prompt
+  删除 prompt。写操作需要登录。
   """
 
   prompt = get_prompt(db, prompt_id)
