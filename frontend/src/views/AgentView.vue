@@ -111,6 +111,46 @@ async function runDemoWorkflow() {
   }
 }
 
+// Code Agent：任务型外壳，底层仍走 explain_code / generate_code。
+type CodeAgentMode = 'explain_code' | 'generate_code'
+
+const codeAgentMode = ref<CodeAgentMode>('explain_code')
+const codeAgentLanguage = ref('python')
+const codeAgentInput = ref('')
+const codeAgentRunning = ref(false)
+const codeAgentResult = ref('')
+const codeAgentError = ref('')
+
+async function runCodeAgent() {
+  const input = codeAgentInput.value.trim()
+  if (!input) {
+    codeAgentError.value =
+      codeAgentMode.value === 'explain_code' ? '请粘贴要解释的代码' : '请填写生成需求'
+    return
+  }
+
+  codeAgentRunning.value = true
+  codeAgentError.value = ''
+  codeAgentResult.value = ''
+  const toolName = codeAgentMode.value
+  const args =
+    toolName === 'explain_code'
+      ? { code: input, language: codeAgentLanguage.value.trim() || 'python' }
+      : { requirement: input, language: codeAgentLanguage.value.trim() || 'python' }
+
+  try {
+    const response = await executeTool(toolName, args)
+    codeAgentResult.value = response.content
+    pushTrace(toolName, true, response.content.trim().slice(0, 80) || '(空结果)')
+  } catch (error) {
+    console.error('Code Agent 运行失败', error)
+    codeAgentError.value = '运行失败，请确认后端已启动'
+    pushTrace(toolName, false, 'Code Agent 运行失败')
+  } finally {
+    codeAgentRunning.value = false
+  }
+}
+
 function isLongTextParam(paramName: string) {
   return ['code', 'content', 'requirement', 'query'].includes(paramName)
 }
@@ -267,6 +307,56 @@ onMounted(async () => {
     <el-empty v-else-if="tools.length === 0" description="当前没有已注册工具" />
 
     <template v-else>
+    <section class="code-agent">
+      <div class="code-agent__header">
+        <h3>Code Agent</h3>
+        <p class="muted">专用入口：底层仍调用已注册的 explain_code / generate_code。</p>
+      </div>
+
+      <div class="code-agent__controls">
+        <el-radio-group v-model="codeAgentMode" :disabled="codeAgentRunning">
+          <el-radio-button label="explain_code">解释代码</el-radio-button>
+          <el-radio-button label="generate_code">生成代码</el-radio-button>
+        </el-radio-group>
+        <el-input
+          v-model="codeAgentLanguage"
+          style="width: 140px"
+          placeholder="language"
+          :disabled="codeAgentRunning"
+        />
+        <el-button
+          type="primary"
+          :loading="codeAgentRunning"
+          @click="runCodeAgent"
+        >
+          运行
+        </el-button>
+      </div>
+
+      <el-input
+        v-model="codeAgentInput"
+        type="textarea"
+        :rows="8"
+        :placeholder="
+          codeAgentMode === 'explain_code'
+            ? '粘贴要解释的代码'
+            : '用自然语言描述要生成的代码'
+        "
+        :disabled="codeAgentRunning"
+      />
+
+      <el-alert
+        v-if="codeAgentError"
+        class="code-agent__alert"
+        :title="codeAgentError"
+        type="error"
+        show-icon
+        :closable="false"
+      />
+
+      <pre v-if="codeAgentResult" class="result-block code-agent__result">{{ codeAgentResult }}</pre>
+    </section>
+
     <section v-if="runTrace.length > 0" class="run-trace">
       <div class="run-trace__header">
         <h3>试跑轨迹</h3>
@@ -447,6 +537,36 @@ onMounted(async () => {
 
 .loading-container {
   padding: 20px 8px;
+}
+
+.code-agent {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color);
+}
+
+.code-agent__header h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.code-agent__header p {
+  margin: 0 0 14px;
+}
+
+.code-agent__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.code-agent__alert,
+.code-agent__result {
+  margin-top: 12px;
 }
 
 .run-trace {
