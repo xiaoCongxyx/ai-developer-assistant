@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
@@ -120,6 +120,12 @@ const codeAgentInput = ref('')
 const codeAgentRunning = ref(false)
 const codeAgentResult = ref('')
 const codeAgentError = ref('')
+
+// 切换解释/生成时清掉旧输出，避免当成当前任务结果。
+watch(codeAgentMode, () => {
+  codeAgentResult.value = ''
+  codeAgentError.value = ''
+})
 
 async function runCodeAgent() {
   const input = codeAgentInput.value.trim()
