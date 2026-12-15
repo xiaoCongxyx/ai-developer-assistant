@@ -10,6 +10,7 @@ from app.models.document import Document
 from app.models.document_content import DocumentContent
 from app.models.document_chunk import DocumentChunk
 from app.models.prompt import Prompt
+from app.models.user import User
 
 __all__ = [
     "KnowledgeBase",
@@ -17,4 +18,5 @@ __all__ = [
     "DocumentContent",
     "DocumentChunk",
     "Prompt",
+    "User",
 ]
