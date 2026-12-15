@@ -77,6 +77,8 @@ async function runDemoWorkflow() {
 
     for (let i = 0; i < DEMO_WORKFLOW_STEPS.length; i++) {
       const step = DEMO_WORKFLOW_STEPS[i]
+      // noUncheckedIndexedAccess 下数组下标可能是 undefined，先收窄再用不断言。
+      if (!step) continue
       const stepNo = i + 1
 
       let args: Record<string, unknown> = {}
