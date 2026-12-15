@@ -37,9 +37,12 @@ def create_prompt_api(
     "",
     response_model=list[PromptResponse],
 )
-def get_prompts_api(db: Session = Depends(get_db)):
+def get_prompts_api(
+  db: Session = Depends(get_db),
+  _user: User = Depends(get_current_user),
+):
   """
-  获取所有prompt
+  获取所有 prompt。读接口需要登录。
   """
 
   return get_prompts(db)
@@ -52,9 +55,10 @@ def get_prompts_api(db: Session = Depends(get_db)):
 def get_prompt_api(
   prompt_id: int,
   db: Session = Depends(get_db),
+  _user: User = Depends(get_current_user),
 ):
   """
-  根据 ID 获取 prompt
+  根据 ID 获取 prompt。读接口需要登录。
   """
 
   prompt = get_prompt(db, prompt_id)
