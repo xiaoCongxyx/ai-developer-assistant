@@ -14,7 +14,20 @@ services:
       - "6333:6333"
     volumes:
       - qdrant-data:/qdrant/storage
+  
+  # 关系库；本步只起服务，应用仍用默认 SQLite，下一小步再改 DATABASE_URL。
+  postgres:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: ai_developer_assistant
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
 
 volumes:
   redis-data:
   qdrant-data:
+  postgres-data:
