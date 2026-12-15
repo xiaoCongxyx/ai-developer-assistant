@@ -32,9 +32,14 @@ def create_knowledge_base_api(
     "",
     response_model=list[KnowledgeBaseResponse],
 )
-def get_knowledge_bases_api(db: Session = Depends(get_db)):
+def get_knowledge_bases_api(
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     """
-    获取 所有 knowledgeBase 表
+    获取所有 knowledgeBase。
+
+    读接口同样需要登录，与整站登录态对齐。
     """
 
     return get_knowledge_bases(db)
@@ -43,9 +48,13 @@ def get_knowledge_bases_api(db: Session = Depends(get_db)):
     "/{knowledge_base_id}",
     response_model=KnowledgeBaseResponse,
 )
-def get_knowledge_base_api(knowledge_base_id: int, db: Session = Depends(get_db)):
+def get_knowledge_base_api(
+    knowledge_base_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     """
-    根据id 获取 knowledgeBase
+    根据 id 获取 knowledgeBase。读接口需要登录。
     """
 
     knowledge_base = get_knowledge_base(db, knowledge_base_id)
