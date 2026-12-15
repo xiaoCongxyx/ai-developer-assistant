@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 import MainLayout from '@/layouts/MainLayout.vue'
 
@@ -58,6 +59,33 @@ const router = createRouter({
       component: () => import('@/views/LoginView.vue'),
     }  
   ],
+})
+
+// 公共路径
+const publicPaths = new Set(['/login'])
+// 路由守卫
+router.beforeEach(async (to) => {
+  const authStore = useAuthStore()
+
+  // 刷新后要等会话恢复完再决定去哪，避免闪一下业务页再踢回登录。
+  if (!authStore.bootstrapped) {
+    await authStore.bootstrap()
+  }
+
+  // 是否登录
+  const loggedIn = authStore.isAuthenticated
+
+  // 如果未登录且不是公共路径，则跳转到登录页
+  if (!loggedIn && !publicPaths.has(to.path)) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  // 如果已登录且是登录页，则跳转到首页
+  if (loggedIn && to.path === '/login') {
+    return { path: '/chat' }
+  }
+
+  return true
 })
 
 export default router
