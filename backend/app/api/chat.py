@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat import chat, chat_stream
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
 from app.services.chat_service import ChatService
 from app.services.embedding import EmbeddingService
 from app.services.retrieval import RetrievalService
@@ -65,11 +66,14 @@ def get_chat_service() -> ChatService:
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat_api(
-    request: ChatRequest, 
-    db: Session = Depends(get_db)
+    request: ChatRequest,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ):
     """
     一次性问答接口：检索 → 生成 → 完整返回。
+
+    需要登录，避免匿名刷模型与检索。
     """
 
     chat_service = get_chat_service()
@@ -90,9 +94,12 @@ async def chat_api(
 async def chat_stream_api(
     request: ChatRequest,
     db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ):
     """
     流式问答接口：逐字返回，响应更快、体验更好。
+
+    与非流式同一鉴权策略。
     """
 
     chat_service = get_chat_service()
