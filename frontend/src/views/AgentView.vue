@@ -21,6 +21,32 @@ const loading = ref(false)
 // 加载错误
 const loadError = ref('')
 
+// 本次页面会话的试跑轨迹：工作流可观测性的最小切口，刷新页面会丢。
+interface TraceStep {
+  id: number
+  toolName: string
+  ok: boolean
+  summary: string
+  at: string
+}
+
+let traceSeq = 0
+const runTrace = ref<TraceStep[]>([])
+
+function pushTrace(toolName: string, ok: boolean, summary: string) {
+  traceSeq += 1
+  runTrace.value = [
+    {
+      id: traceSeq,
+      toolName,
+      ok,
+      summary,
+      at: new Date().toLocaleTimeString(),
+    },
+    ...runTrace.value,
+  ]
+}
+
 function isLongTextParam(paramName: string) {
   return ['code', 'content', 'requirement', 'query'].includes(paramName)
 }
@@ -83,6 +109,7 @@ async function handleTry(tool: ToolSummary) {
   const built = buildArguments(tool)
   if (typeof built === 'string') {
     runErrors.value[tool.name] = built
+    pushTrace(tool.name, false, built)
     return
   }
 
@@ -93,9 +120,12 @@ async function handleTry(tool: ToolSummary) {
     runResults.value[tool.name] = response.content
     // 检索会带 references；其他工具通常是 null，按空列表展示。
     runReferences.value[tool.name] = response.references ?? []
+    const preview = response.content.trim().slice(0, 80) || '(空结果)'
+    pushTrace(tool.name, true, preview)
   } catch (error) {
     console.error('试跑失败', error)
     runErrors.value[tool.name] = '试跑失败，请确认后端已启动'
+    pushTrace(tool.name, false, '试跑失败，请确认后端已启动')
   } finally {
     runningName.value = ''
   }
@@ -146,7 +176,27 @@ onMounted(async () => {
 
     <el-empty v-else-if="tools.length === 0" description="当前没有已注册工具" />
 
-    <div v-else class="tool-list">
+    <template v-else>
+    <section v-if="runTrace.length > 0" class="run-trace">
+      <div class="run-trace__header">
+        <h3>试跑轨迹</h3>
+        <el-button text type="primary" @click="runTrace = []">清空</el-button>
+      </div>
+      <ol class="run-trace__list">
+        <li v-for="step in runTrace" :key="step.id" class="run-trace__item">
+          <span class="run-trace__meta">
+            <el-tag :type="step.ok ? 'success' : 'danger'" size="small">
+              {{ step.ok ? '成功' : '失败' }}
+            </el-tag>
+            <code>{{ step.toolName }}</code>
+            <span class="muted">{{ step.at }}</span>
+          </span>
+          <p class="run-trace__summary">{{ step.summary }}</p>
+        </li>
+      </ol>
+    </section>
+
+    <div class="tool-list">
       <article v-for="tool in tools" :key="tool.name" class="tool-card">
         <header class="tool-card__header">
           <div class="tool-card__title">
@@ -263,6 +313,7 @@ onMounted(async () => {
         </section>
       </article>
     </div>
+    </template>
   </div>
 </template>
 
@@ -299,6 +350,53 @@ onMounted(async () => {
 
 .loading-container {
   padding: 20px 8px;
+}
+
+.run-trace {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color);
+}
+
+.run-trace__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.run-trace__header h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.run-trace__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-trace__item + .run-trace__item {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.run-trace__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.run-trace__summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
 }
 
 .tool-list {
