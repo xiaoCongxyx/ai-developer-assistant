@@ -33,6 +33,8 @@ interface TraceStep {
 let traceSeq = 0
 const runTrace = ref<TraceStep[]>([])
 const workflowRunning = ref(false)
+// 示例工作流的可选范围；空字符串表示不限制知识库。
+const workflowKnowledgeBaseId = ref('')
 
 function pushTrace(toolName: string, ok: boolean, summary: string) {
   traceSeq += 1
@@ -55,7 +57,11 @@ async function runDemoWorkflow() {
     // 确定性 pipeline：先列文档，再把输出截断。失败则停在当前步。
     let listed
     try {
-      listed = await executeTool('list_documents', {})
+      const listArgs: Record<string, unknown> = {}
+      if (workflowKnowledgeBaseId.value.trim()) {
+        listArgs.knowledge_base_id = Number(workflowKnowledgeBaseId.value)
+      }
+      listed = await executeTool('list_documents', listArgs)
       pushTrace(
         'list_documents',
         true,
@@ -198,15 +204,32 @@ onMounted(async () => {
         <h2>智能体工具</h2>
         <p>查看已注册工具，并在控制台试跑。模型契约与控制台表单可以不同。</p>
       </div>
-      <el-button
-        type="primary"
-        plain
-        :loading="workflowRunning"
-        :disabled="loading || !!loadError || tools.length === 0"
-        @click="runDemoWorkflow"
-      >
-        运行示例工作流
-      </el-button>
+      <div class="page-header__actions">
+        <el-select
+          v-model="workflowKnowledgeBaseId"
+          clearable
+          filterable
+          placeholder="工作流知识库（可选）"
+          style="width: 220px"
+          :disabled="workflowRunning || loading || !!loadError"
+        >
+          <el-option
+            v-for="item in knowledgeBases"
+            :key="item.id"
+            :label="`${item.name}（${item.id}）`"
+            :value="String(item.id)"
+          />
+        </el-select>
+        <el-button
+          type="primary"
+          plain
+          :loading="workflowRunning"
+          :disabled="loading || !!loadError || tools.length === 0"
+          @click="runDemoWorkflow"
+        >
+          运行示例工作流
+        </el-button>
+      </div>
     </div>
 
     <div v-if="loading" class="loading-container">
@@ -380,6 +403,13 @@ onMounted(async () => {
   margin-bottom: 28px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .header-left h2 {
