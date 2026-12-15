@@ -2,10 +2,13 @@
 .env
 .venv/
 __pycache__/
+*.py[cod]
 
 # 数据库
 *.db
+*.sqlite
+*.sqlite3
 
-# 上传文件 —— 排除全部内容，但保留目录结构
-backend/storage/documents/**
-!backend/storage/documents/.gitkeep
+# 上传文件：忽略内容，保留目录
+storage/documents/**
+!storage/documents/.gitkeep
