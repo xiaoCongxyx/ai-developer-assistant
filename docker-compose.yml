@@ -1,0 +1,11 @@
+services:
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    # 容器内持久化目录；删容器不删卷时数据还在。
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:
