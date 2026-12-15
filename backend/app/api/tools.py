@@ -44,10 +44,11 @@ def _agent_parameters(name: str, parameters: dict) -> dict:
 
 
 @router.get("")
-async def list_tools():
+async def list_tools(_user: User = Depends(get_current_user)):
     """
     返回当前进程已注册的工具列表。
 
+    需要登录，避免未登录枚举可调用工具。
     Agent 页先用这份清单展示能力。
     tryable 表示当前是否允许在 Agent 页试跑。
     """
