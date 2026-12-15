@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # 默认本地 SQLite；上 Postgres 时只改环境变量即可。
     DATABASE_URL: str = "sqlite:///./ai_developer_assistant.db"
 
+    # 默认本机 Redis；未启用时业务仍可先不依赖它。
+    REDIS_URL: str = "redis://localhost:6379/0"
+
     class Config:
         env_file = ".env"
 
