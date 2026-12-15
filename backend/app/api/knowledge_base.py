@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
 from app.schemas.knowledge_base import KnowledgeBaseCreate, KnowledgeBaseResponse, KnowledgeBaseUpdate
 from app.services.knowledge_base import create_knowledge_base, delete__knowledge_base, get_knowledge_base, get_knowledge_bases, update_knowledge_base
 
@@ -14,9 +15,15 @@ router = APIRouter(
     "",
     response_model=KnowledgeBaseResponse,
 )
-def create_knowledge_base_api(data: KnowledgeBaseCreate, db: Session = Depends(get_db)):
+def create_knowledge_base_api(
+    data: KnowledgeBaseCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     """
-    创建 knowledgeBase
+    创建 knowledgeBase。
+
+    写操作需要登录，避免匿名改数据。
     """
 
     return create_knowledge_base(db, data)
@@ -55,9 +62,14 @@ def get_knowledge_base_api(knowledge_base_id: int, db: Session = Depends(get_db)
     "/{knowledge_base_id}",
     response_model=KnowledgeBaseResponse,
 )
-def update_knowledge_base_api(knowledge_base_id: int, data: KnowledgeBaseUpdate, db: Session = Depends(get_db)):
+def update_knowledge_base_api(
+    knowledge_base_id: int,
+    data: KnowledgeBaseUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     """
-    更新 knowledgeBase
+    更新 knowledgeBase。写操作需要登录。
     """
 
     knowledge_base = get_knowledge_base(db, knowledge_base_id)
@@ -71,9 +83,13 @@ def update_knowledge_base_api(knowledge_base_id: int, data: KnowledgeBaseUpdate,
     return update_knowledge_base(db, knowledge_base, data)
 
 @router.delete("/{knowledge_base_id}")
-def delete_knowledge_base_api(knowledge_base_id: int, db: Session = Depends(get_db)):
+def delete_knowledge_base_api(
+    knowledge_base_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     """
-    删除指定 knowledgeBase
+    删除指定 knowledgeBase。写操作需要登录。
     """
 
     knowledge_base = get_knowledge_base(
