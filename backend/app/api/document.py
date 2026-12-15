@@ -107,20 +107,30 @@ def create_document_api(
     "",
     response_model=list[DocumentResponse],
 )
-def get_documents_api(knowledge_base_id: int, db: Session = Depends(get_db)):
-    # 获取某个知识库下的所有 Document。
+def get_documents_api(
+    knowledge_base_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    # 获取某个知识库下的所有 Document。读接口需要登录。
     return get_documents(db, knowledge_base_id)
 
 @router.get(
     "/{document_id}",
     response_model=DocumentResponse,
 )
-def get_document_api(knowledge_base_id: int, document_id: int, db: Session = Depends(get_db)):
+def get_document_api(
+    knowledge_base_id: int,
+    document_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     # 必须同时校验：
     # document_id
     # +
     # knowledge_base_id
     # 防止访问其他知识库的数据。
+    # 读接口需要登录。
 
     document = get_document(db, knowledge_base_id, document_id)
 
