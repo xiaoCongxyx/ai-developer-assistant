@@ -6,6 +6,15 @@ services:
     # 容器内持久化目录；删容器不删卷时数据还在。
     volumes:
       - redis-data:/data
+  
+  # 向量库；端口与 settings.QDRANT_PORT 默认 6333 对齐，本地 API 仍连 localhost。
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
 
 volumes:
   redis-data:
+  qdrant-data:
