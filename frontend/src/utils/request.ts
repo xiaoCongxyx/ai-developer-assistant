@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { clearAccessToken, getAccessToken } from './authToken'
+import { getAccessToken } from './authToken'
 
 const request = axios.create({
   baseURL: 'http://127.0.0.1:8000',
@@ -11,7 +11,13 @@ request.interceptors.request.use(
   (config) => {
     const token = getAccessToken()
     if (token) {
-      config.headers.Authorization = `Bearer ${token}`
+      // AxiosHeaders / 普通对象都兼容。
+      if (typeof config.headers?.set === 'function') {
+        config.headers.set('Authorization', `Bearer ${token}`)
+      } else {
+        config.headers = config.headers ?? {}
+        config.headers.Authorization = `Bearer ${token}`
+      }
     }
     return config
   },
@@ -19,9 +25,14 @@ request.interceptors.request.use(
 )
 
 function getBearerTokenFromConfig(error: {
-  config?: { headers?: { Authorization?: string } }
+  config?: { headers?: { Authorization?: unknown; get?: (name: string) => unknown } }
 }) {
-  const authHeader = String(error.config?.headers?.Authorization ?? '')
+  const headers = error.config?.headers
+  const raw =
+    typeof headers?.get === 'function'
+      ? headers.get('Authorization')
+      : headers?.Authorization
+  const authHeader = String(raw ?? '')
   if (!authHeader.toLowerCase().startsWith('bearer ')) {
     return ''
   }
@@ -45,13 +56,13 @@ request.interceptors.response.use(
       const currentToken = getAccessToken()
 
       // 只清理「这次失败请求用的那个 token」。
-      // 避免 bootstrap 旧请求的异步收尾，把新登录会话清掉。
+      // 通过 store.logout 同时清内存 token，避免守卫读到半清状态。
       if (requestToken && currentToken === requestToken) {
-        clearAccessToken()
         void import('@/stores/auth').then(({ useAuthStore }) => {
-          // 若期间已经写入新 token，不要再 logout。
-          if (getAccessToken()) return
-          useAuthStore().logout()
+          const authStore = useAuthStore()
+          if (authStore.token === requestToken) {
+            authStore.logout()
+          }
         })
       }
 

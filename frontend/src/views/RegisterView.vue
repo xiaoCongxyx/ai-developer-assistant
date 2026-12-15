@@ -46,7 +46,13 @@ async function handleSubmit() {
     // 先创建用户，再立刻登录拿 token，少一次手动登录。
     await registerApi({ username, email, password })
     await authStore.login({ username, password })
-    await router.push(resolveSafeRedirect(router.currentRoute.value.query.redirect))
+
+    if (!authStore.isAuthenticated) {
+      errorMessage.value = '注册成功但登录状态未建立，请前往登录'
+      return
+    }
+
+    await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error) {
     console.error('注册失败', error)
     errorMessage.value = readErrorDetail(error)

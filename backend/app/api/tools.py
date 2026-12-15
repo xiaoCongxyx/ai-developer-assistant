@@ -1,6 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.deps import get_current_user
+from app.models.user import User
 from app.services.chat_service import execute_registered_tool
 from app.services.tools import tool_registry
 
@@ -75,10 +77,14 @@ class ToolExecuteRequest(BaseModel):
 
 
 @router.post("/execute")
-async def execute_tool(request: ToolExecuteRequest):
+async def execute_tool(
+    request: ToolExecuteRequest,
+    _user: User = Depends(get_current_user),
+):
     """
     试跑一个已注册工具。
 
+    需要登录。执行能力按用户开放，避免匿名打到模型/检索。
     和聊天共用 execute_registered_tool。
     检索若带了 knowledge_base_id，直接传给工具；
     不带则搜索全部知识库。这里不做聊天侧的自动注入。

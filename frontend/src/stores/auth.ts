@@ -4,54 +4,63 @@ import { getMe, login as loginApi, type LoginPayload, type UserInfo } from '@/ap
 import { clearAccessToken, getAccessToken, setAccessToken } from '@/utils/authToken'
 
 export const useAuthStore = defineStore('auth', () => {
-  // 当前用户信息
+  // token 同时进内存，保证 isAuthenticated 对路由守卫是响应式的。
+  // 只读 localStorage 时，守卫可能在跳转瞬间仍看到「未登录」又踢回 /login。
+  const token = ref<string | null>(getAccessToken())
   const user = ref<UserInfo | null>(null)
-  // 是否已加载
   const bootstrapped = ref(false)
 
-  // 是否已认证
-  const isAuthenticated = computed(() => !!getAccessToken() && !!user.value)
+  const isAuthenticated = computed(() => !!token.value && !!user.value)
 
-  // 登录
+  function persistToken(accessToken: string) {
+    setAccessToken(accessToken)
+    token.value = accessToken
+  }
+
+  function resetSession() {
+    clearAccessToken()
+    token.value = null
+    user.value = null
+  }
+
   async function login(payload: LoginPayload) {
     try {
-      // 登录接口
       const tokenResponse = await loginApi(payload)
-      // 设置 access token
-      setAccessToken(tokenResponse.access_token)
-      // 登录后立刻拉画像，页面才能显示用户名。
+      const accessToken = tokenResponse.access_token
+      if (!accessToken) {
+        throw new Error('登录响应缺少 access_token')
+      }
+
+      persistToken(accessToken)
       user.value = await getMe()
       return user.value
     } catch (error) {
+      // 半截登录不要留下裸 token。
+      resetSession()
       console.error('登录失败', error)
       throw error
     }
   }
 
-  // 获取当前用户信息
   async function fetchMe() {
-    // 如果 token 不存在，则清空用户信息
-    if (!getAccessToken()) {
+    if (!token.value) {
       user.value = null
       return null
     }
 
     try {
-      // 获取当前用户信息
       user.value = await getMe()
       return user.value
     } catch (error) {
-      // token 失效时清掉，避免后续请求一直带坏 token。
-      clearAccessToken()
-      user.value = null
+      resetSession()
       throw error
     }
   }
 
-  // 启动恢复会话
   async function bootstrap() {
-    // 应用启动时调用一次：有 token 就尝试恢复会话。
-    if (!getAccessToken()) {
+    token.value = getAccessToken()
+
+    if (!token.value) {
       user.value = null
       bootstrapped.value = true
       return
@@ -66,20 +75,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 登出
   function logout() {
-    clearAccessToken()
-    user.value = null
+    resetSession()
   }
 
   return {
+    token,
+    user,
+    bootstrapped,
+    isAuthenticated,
     login,
     fetchMe,
     bootstrap,
     logout,
-    isAuthenticated,
-    user,
-    bootstrapped,
   }
-
 })

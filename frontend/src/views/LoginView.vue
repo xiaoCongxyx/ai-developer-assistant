@@ -28,7 +28,13 @@ async function handleSubmit() {
       password: form.password,
     })
 
-    await router.push(resolveSafeRedirect(router.currentRoute.value.query.redirect))
+    if (!authStore.isAuthenticated) {
+      errorMessage.value = '登录状态未建立，请重试'
+      return
+    }
+
+    // replace 避免登录页留在历史栈里；目标由守卫与 safeRedirect 共同约束。
+    await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error) {
     console.error('登录失败', error)
     errorMessage.value = '用户名或密码错误'
