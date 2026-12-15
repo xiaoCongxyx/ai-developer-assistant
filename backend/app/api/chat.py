@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat import chat, chat_stream
 
-from app.api.dependencies import get_db
+from app.api.deps import get_db
 from app.services.chat_service import ChatService
 from app.services.embedding import EmbeddingService
 from app.services.retrieval import RetrievalService
