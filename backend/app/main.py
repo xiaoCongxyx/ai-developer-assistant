@@ -13,6 +13,7 @@ from app.api.document import router as document_router
 from app.api.tools import router as tools_router
 from app.api.settings import router as settings_router
 from app.api.health import router as health_router
+from app.api.auth import router as auth_router
 
 from app.core.database_init import init_database
 
@@ -51,3 +52,4 @@ app.include_router(document_router)
 app.include_router(tools_router)
 app.include_router(settings_router)
 app.include_router(health_router)
+app.include_router(auth_router)
