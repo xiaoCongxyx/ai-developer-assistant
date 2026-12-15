@@ -1,0 +1,13 @@
+# 构建上下文排除项：避免把密钥、虚拟环境和本地垃圾打进镜像。
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+.mypy_cache/
+.git/
+storage/documents/**
+!storage/documents/.gitkeep
