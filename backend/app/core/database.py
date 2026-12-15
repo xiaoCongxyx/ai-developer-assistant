@@ -14,9 +14,17 @@ if DATABASE_URL.startswith("sqlite"):
 # ⭐ 创建数据库 Engine
 # Engine 可以理解成：
 # SQLAlchemy 和数据库之间的连接入口。
+engine_kwargs: dict = {
+    "connect_args": connect_args,
+}
+
+# Postgres 等网络库：取连接前探测，降低「池里死连接」导致的偶发 500。
+if not DATABASE_URL.startswith("sqlite"):
+    engine_kwargs["pool_pre_ping"] = True
+
 engine = create_engine(
-  DATABASE_URL,
-  connect_args=connect_args
+    DATABASE_URL,
+    **engine_kwargs,
 )
 
 # 创建数据库 Session
@@ -25,7 +33,7 @@ engine = create_engine(
 # 我们操作数据库时使用的“工作会话”。
 # expire_on_commit 可以减少提交后对象属性被自动过期导致的额外数据库访问
 SessionLocal = sessionmaker(
-  bind=engine,
-  autoflush=False,
-  expire_on_commit=False
+    bind=engine,
+    autoflush=False,
+    expire_on_commit=False,
 )
