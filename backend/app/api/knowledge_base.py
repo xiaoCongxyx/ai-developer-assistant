@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal
+from app.api.deps import get_db
 from app.schemas.knowledge_base import KnowledgeBaseCreate, KnowledgeBaseResponse, KnowledgeBaseUpdate
 from app.services.knowledge_base import create_knowledge_base, delete__knowledge_base, get_knowledge_base, get_knowledge_bases, update_knowledge_base
 
@@ -9,14 +9,6 @@ router = APIRouter(
     prefix="/knowledge-bases",
     tags=["Knowledge Base"]
 )
-
-def get_db():
-    db = SessionLocal()
-
-    try: 
-        yield db
-    finally:
-        db.close()
 
 @router.post(
     "",
