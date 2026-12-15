@@ -1,13 +1,28 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
+import { useRouter } from 'vue-router'
 import { Moon, Sunny, User, Setting, SwitchButton } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
 import logo from '@/assets/images/logo.png'
 
+const router = useRouter()
 const themeStore = useThemeStore()
+const authStore = useAuthStore()
+const { user, isAuthenticated } = storeToRefs(authStore)
 const isDark = themeStore.isDark
 
 const toggleTheme = () => {
   themeStore.toggleTheme()
+}
+
+function goLogin() {
+  router.push('/login')
+}
+
+async function handleLogout() {
+  authStore.logout()
+  await router.push('/login')
 }
 </script>
 
@@ -29,22 +44,24 @@ const toggleTheme = () => {
         </el-icon>
       </el-button>
 
-      <el-dropdown trigger="click">
+      <el-button v-if="!isAuthenticated" @click="goLogin">登录</el-button>
+
+      <el-dropdown v-else trigger="click">
         <div class="user-info">
           <el-avatar :size="36" :src="logo" />
-          <span class="user-name">XCXYX</span>
+          <span class="user-name">{{ user?.username }}</span>
         </div>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item>
+            <el-dropdown-item disabled>
               <el-icon><User /></el-icon>
               个人资料
             </el-dropdown-item>
-            <el-dropdown-item>
+            <el-dropdown-item @click="router.push('/settings')">
               <el-icon><Setting /></el-icon>
               系统设置
             </el-dropdown-item>
-            <el-dropdown-item divided>
+            <el-dropdown-item divided @click="handleLogout">
               <el-icon><SwitchButton /></el-icon>
               退出登录
             </el-dropdown-item>
