@@ -50,41 +50,61 @@ function pushTrace(toolName: string, ok: boolean, summary: string) {
   ]
 }
 
+// Workflow as data：步骤声明与执行引擎分离，加步骤改配置而不是改控制流。
+type WorkflowStep =
+  | {
+      toolName: string
+      // 固定参数；可被 knowledge_base_id 等编排层字段合并进去
+      args?: Record<string, unknown>
+    }
+  | {
+      toolName: string
+      // 用上一步 content 填某个参数名（本 demo 的 truncate 用 content）
+      pipeFromPrevious: string
+    }
+
+const DEMO_WORKFLOW_STEPS: WorkflowStep[] = [
+  { toolName: 'list_documents', args: {} },
+  { toolName: 'truncate_content', pipeFromPrevious: 'content' },
+]
+
 async function runDemoWorkflow() {
   if (workflowRunning.value) return
   workflowRunning.value = true
   try {
-    // 确定性 pipeline：先列文档，再把输出截断。失败则停在当前步。
-    let listed
-    try {
-      const listArgs: Record<string, unknown> = {}
-      if (workflowKnowledgeBaseId.value.trim()) {
-        listArgs.knowledge_base_id = Number(workflowKnowledgeBaseId.value)
-      }
-      listed = await executeTool('list_documents', listArgs)
-      pushTrace(
-        'list_documents',
-        true,
-        listed.content.trim().slice(0, 80) || '(空结果)',
-      )
-    } catch (error) {
-      console.error('示例工作流第 1 步失败', error)
-      pushTrace('list_documents', false, '第 1 步失败：list_documents')
-      return
-    }
+    let previousContent = ''
 
-    try {
-      const truncated = await executeTool('truncate_content', {
-        content: listed.content,
-      })
-      pushTrace(
-        'truncate_content',
-        true,
-        truncated.content.trim().slice(0, 80) || '(空结果)',
-      )
-    } catch (error) {
-      console.error('示例工作流第 2 步失败', error)
-      pushTrace('truncate_content', false, '第 2 步失败：truncate_content')
+    for (let i = 0; i < DEMO_WORKFLOW_STEPS.length; i++) {
+      const step = DEMO_WORKFLOW_STEPS[i]
+      const stepNo = i + 1
+
+      let args: Record<string, unknown> = {}
+      if ('pipeFromPrevious' in step) {
+        args = { [step.pipeFromPrevious]: previousContent }
+      } else {
+        args = { ...(step.args ?? {}) }
+        // 编排入口注入范围：只给 list_documents 这类需要库 ID 的第一步
+        if (
+          step.toolName === 'list_documents' &&
+          workflowKnowledgeBaseId.value.trim()
+        ) {
+          args.knowledge_base_id = Number(workflowKnowledgeBaseId.value)
+        }
+      }
+
+      try {
+        const result = await executeTool(step.toolName, args)
+        previousContent = result.content
+        pushTrace(
+          step.toolName,
+          true,
+          result.content.trim().slice(0, 80) || '(空结果)',
+        )
+      } catch (error) {
+        console.error(`示例工作流第 ${stepNo} 步失败`, error)
+        pushTrace(step.toolName, false, `第 ${stepNo} 步失败：${step.toolName}`)
+        return
+      }
     }
   } finally {
     workflowRunning.value = false
