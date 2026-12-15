@@ -15,7 +15,7 @@ services:
     volumes:
       - qdrant-data:/qdrant/storage
   
-  # 关系库；本步只起服务，应用仍用默认 SQLite，下一小步再改 DATABASE_URL。
+  # 关系库；api 服务通过 DATABASE_URL 用服务名 postgres 连接。
   postgres:
     image: postgres:16
     ports:
@@ -26,6 +26,24 @@ services:
       POSTGRES_DB: ai_developer_assistant
     volumes:
       - postgres-data:/var/lib/postgresql/data
+  
+  # API：用服务名连依赖；密钥仍建议用 env_file，勿把真实 .env 提交进仓库。
+  api:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      # 覆盖 .env 里的 localhost，改为 Compose 服务名。
+      DATABASE_URL: postgresql+psycopg2://app:app@postgres:5432/ai_developer_assistant
+      REDIS_URL: redis://redis:6379/0
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+    depends_on:
+      - postgres
+      - redis
+      - qdrant
 
 volumes:
   redis-data:
