@@ -11,3 +11,4 @@ qdrant-client==1.19.0
 httpx==0.28.1
 psycopg2-binary==2.9.12
 python-multipart==0.0.32
+redis==8.1.0
