@@ -5,7 +5,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
 from app.schemas.document import (
     DocumentCreate,
     DocumentResponse,
@@ -71,7 +72,12 @@ def _cleanup_file(file_path: str) -> None:
     response_model=DocumentResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_document_api(knowledge_base_id: int, data: DocumentCreate, db: Session = Depends(get_db)):
+def create_document_api(
+    knowledge_base_id: int,
+    data: DocumentCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     # HTTP 层负责把业务错误转换成 HTTP 错误。
     #
     # Service 层不知道 HTTP 的存在。
@@ -130,7 +136,13 @@ def get_document_api(knowledge_base_id: int, document_id: int, db: Session = Dep
     "/{document_id}",
     response_model=DocumentResponse,
 )
-def update_document_api(knowledge_base_id: int, document_id: int, data: DocumentUpdate, db: Session = Depends(get_db)):
+def update_document_api(
+    knowledge_base_id: int,
+    document_id: int,
+    data: DocumentUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
     # 更新之前同样必须校验 Document
     # 是否属于当前 KnowledgeBase。
 
@@ -149,10 +161,11 @@ def update_document_api(knowledge_base_id: int, document_id: int, data: Document
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_document_api(
-    knowledge_base_id: int, 
-    document_id: int, 
+    knowledge_base_id: int,
+    document_id: int,
     db: Session = Depends(get_db),
-    indexer: DocumentIndexer = Depends(get_document_indexer)
+    indexer: DocumentIndexer = Depends(get_document_indexer),
+    _user: User = Depends(get_current_user),
 ):
     # 删除同样必须校验父资源关系。
 
@@ -199,7 +212,8 @@ async def batch_delete_documents_api(
     knowledge_base_id: int,
     document_ids: list[int],
     db: Session = Depends(get_db),
-    indexer: DocumentIndexer = Depends(get_document_indexer)
+    indexer: DocumentIndexer = Depends(get_document_indexer),
+    _user: User = Depends(get_current_user),
 ):
     """
     批量删除document
@@ -247,10 +261,11 @@ async def batch_delete_documents_api(
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_document_api(
-    knowledge_base_id: int, 
+    knowledge_base_id: int,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...), 
-    db: Session = Depends(get_db), 
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ):
     """
     上传文档并触发解析→分块→向量化→索引
@@ -259,6 +274,7 @@ async def upload_document_api(
     UploadFile 是 FastAPI 处理文件上传的核心类型。
     File(...) 表示：
     这个参数来自 multipart/form-data。
+    写操作需要登录。
     """
 
     # filename 来自客户端。
@@ -396,6 +412,7 @@ async def retry_document_api(
     document_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ):
     """
     重试处理失败的文档。
@@ -405,6 +422,8 @@ async def retry_document_api(
     2. 重置文档状态为 pending
     3. 清除错误信息
     4. 提交后台处理任务
+
+    写操作需要登录。
     """
 
     # 1. 查询文档，并校验知识库归属
