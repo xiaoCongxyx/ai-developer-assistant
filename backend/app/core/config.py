@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
+    # 默认本地 SQLite；上 Postgres 时只改环境变量即可。
+    DATABASE_URL: str = "sqlite:///./ai_developer_assistant.db"
+
     class Config:
         env_file = ".env"
 

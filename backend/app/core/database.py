@@ -1,18 +1,22 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from app.core.config import settings
 
-# SQLite 数据库文件
-DATABASE_URL = "sqlite:///./ai_developer_assistant.db"
+# 数据库 URL
+DATABASE_URL = settings.DATABASE_URL
+# 连接参数
+connect_args = {}
+# 如果数据库 URL 以 sqlite 开头，则设置 check_same_thread 为 False
+# check_same_thread 只对 SQLite 有意义。
+if DATABASE_URL.startswith("sqlite"):
+    connect_args["check_same_thread"] = False
 
 # ⭐ 创建数据库 Engine
 # Engine 可以理解成：
 # SQLAlchemy 和数据库之间的连接入口。
 engine = create_engine(
   DATABASE_URL,
-  connect_args={
-    # SQLite 在 FastAPI 多线程环境下需要这个配置
-    "check_same_thread": False
-  }
+  connect_args=connect_args
 )
 
 # 创建数据库 Session
