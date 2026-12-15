@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getAccessToken } from "./authToken";
 
 const request = axios.create({
   baseURL: 'http://127.0.0.1:8000',
@@ -8,6 +9,13 @@ const request = axios.create({
 // 请求拦截器
 request.interceptors.request.use(
   config => {
+    // 获取 access token
+    const token = getAccessToken();
+    // 如果 token 存在，则设置 Authorization 头
+    if (token) {
+      // 设置 Authorization 头
+      config.headers.Authorization = `Bearer ${token}`;
+    }
     return config
   },
   error => {
