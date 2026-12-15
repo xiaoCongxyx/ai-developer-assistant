@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
+import md from '@/utils/markdown'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
 const { knowledgeBases } = storeToRefs(knowledgeBaseStore)
@@ -125,6 +126,11 @@ const codeAgentError = ref('')
 watch(codeAgentMode, () => {
   codeAgentResult.value = ''
   codeAgentError.value = ''
+})
+
+const codeAgentResultHtml = computed(() => {
+  if (!codeAgentResult.value) return ''
+  return md.render(codeAgentResult.value)
 })
 
 async function runCodeAgent() {
@@ -360,7 +366,11 @@ onMounted(async () => {
         :closable="false"
       />
 
-      <pre v-if="codeAgentResult" class="result-block code-agent__result">{{ codeAgentResult }}</pre>
+      <div
+        v-if="codeAgentResult"
+        class="code-agent__result markdown-body"
+        v-html="codeAgentResultHtml"
+      />
     </section>
 
     <section v-if="runTrace.length > 0" class="run-trace">
@@ -570,9 +580,16 @@ onMounted(async () => {
   margin-bottom: 12px;
 }
 
-.code-agent__alert,
+.code-agent__alert {
+  margin-top: 12px;
+}
+
 .code-agent__result {
   margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  overflow-x: auto;
 }
 
 .run-trace {
