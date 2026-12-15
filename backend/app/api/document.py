@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal
+from app.api.deps import get_db
 from app.schemas.document import (
     DocumentCreate,
     DocumentResponse,
@@ -49,16 +49,6 @@ def _cleanup_file(file_path: str) -> None:
             storage_path.unlink()
     except Exception:
         logger.warning(f"清理文件失败: {file_path}", exc_info=True)
-
-def get_db():
-    """每个请求独立数据库会话，用完自动关闭"""
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 # FastAPI 的 Depends 用来处理依赖注入。
 #
