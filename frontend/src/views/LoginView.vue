@@ -78,6 +78,11 @@ async function handleSubmit() {
       <el-button type="primary" native-type="submit" :loading="loading" style="width: 100%">
         登录
       </el-button>
+
+      <p class="login-card__footer">
+        还没有账号？
+        <router-link :to="{ path: '/register', query: $route.query }">去注册</router-link>
+      </p>
     </form>
   </div>
 </template>
@@ -113,6 +118,18 @@ async function handleSubmit() {
   margin: 0 0 4px;
   color: var(--el-text-color-secondary);
   font-size: 13px;
+}
+
+.login-card__footer {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.login-card__footer a {
+  color: var(--el-color-primary);
+  text-decoration: none;
 }
 
 .field {

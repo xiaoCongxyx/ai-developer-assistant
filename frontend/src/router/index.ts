@@ -53,16 +53,22 @@ const router = createRouter({
           component: () => import('@/views/SettingsView.vue')
         }
       ]
-    },{
+    },
+    {
       path: '/login',
       name: 'Login',
       component: () => import('@/views/LoginView.vue'),
-    }  
+    },
+    {
+      path: '/register',
+      name: 'Register',
+      component: () => import('@/views/RegisterView.vue'),
+    },
   ],
 })
 
 // 公共路径
-const publicPaths = new Set(['/login'])
+const publicPaths = new Set(['/login', '/register'])
 // 路由守卫
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
@@ -80,8 +86,8 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // 如果已登录且是登录页，则跳转到首页
-  if (loggedIn && to.path === '/login') {
+  // 如果已登录且访问登录/注册页，则跳转到首页
+  if (loggedIn && (to.path === '/login' || to.path === '/register')) {
     return { path: '/chat' }
   }
 
