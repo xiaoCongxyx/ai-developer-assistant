@@ -11,6 +11,12 @@ from app.models.user import User
 bearer_scheme = HTTPBearer(auto_error=False)
 
 def get_db():
+    """
+    获取数据库 Session。
+
+    用 FastAPI Depends 管理生命周期：请求开始打开，结束关闭。
+    业务路由统一依赖这里，避免每个 api 文件复制一份。
+    """
     db = SessionLocal()
     try:
         yield db

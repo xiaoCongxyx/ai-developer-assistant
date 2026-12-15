@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal
+from app.api.deps import get_db
 from app.schemas.prompt import PromptCreate, PromptResponse, PromptUpdate
 from app.services.prompt import (
     create_prompt,
@@ -16,21 +16,6 @@ router = APIRouter(
   prefix="/prompts",
   tags=["Prompt"],
 )
-
-def get_db():
-  """
-  获取数据库 Session。
-
-  ⭐ 面试重点：
-  使用 FastAPI Depends 管理数据库 Session 的生命周期。
-  """
-
-  db = SessionLocal()
-
-  try:
-    yield db
-  finally:
-    db.close()
 
 @router.post(
   "",
