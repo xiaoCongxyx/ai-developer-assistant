@@ -32,6 +32,7 @@ interface TraceStep {
 
 let traceSeq = 0
 const runTrace = ref<TraceStep[]>([])
+const workflowRunning = ref(false)
 
 function pushTrace(toolName: string, ok: boolean, summary: string) {
   traceSeq += 1
@@ -45,6 +46,43 @@ function pushTrace(toolName: string, ok: boolean, summary: string) {
     },
     ...runTrace.value,
   ]
+}
+
+async function runDemoWorkflow() {
+  if (workflowRunning.value) return
+  workflowRunning.value = true
+  try {
+    // 确定性 pipeline：先列文档，再把输出截断。失败则停在当前步。
+    let listed
+    try {
+      listed = await executeTool('list_documents', {})
+      pushTrace(
+        'list_documents',
+        true,
+        listed.content.trim().slice(0, 80) || '(空结果)',
+      )
+    } catch (error) {
+      console.error('示例工作流第 1 步失败', error)
+      pushTrace('list_documents', false, '第 1 步失败：list_documents')
+      return
+    }
+
+    try {
+      const truncated = await executeTool('truncate_content', {
+        content: listed.content,
+      })
+      pushTrace(
+        'truncate_content',
+        true,
+        truncated.content.trim().slice(0, 80) || '(空结果)',
+      )
+    } catch (error) {
+      console.error('示例工作流第 2 步失败', error)
+      pushTrace('truncate_content', false, '第 2 步失败：truncate_content')
+    }
+  } finally {
+    workflowRunning.value = false
+  }
 }
 
 function isLongTextParam(paramName: string) {
@@ -160,6 +198,15 @@ onMounted(async () => {
         <h2>智能体工具</h2>
         <p>查看已注册工具，并在控制台试跑。模型契约与控制台表单可以不同。</p>
       </div>
+      <el-button
+        type="primary"
+        plain
+        :loading="workflowRunning"
+        :disabled="loading || !!loadError || tools.length === 0"
+        @click="runDemoWorkflow"
+      >
+        运行示例工作流
+      </el-button>
     </div>
 
     <div v-if="loading" class="loading-container">
