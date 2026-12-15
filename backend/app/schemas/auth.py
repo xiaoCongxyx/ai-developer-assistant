@@ -19,3 +19,17 @@ class UserResponse(BaseModel):
 
     # 让 Pydantic 自动从数据库模型转换到响应模型。
     model_config = {"from_attributes": True}
+
+
+class LoginRequest(BaseModel):
+    """登录请求。用用户名 + 密码换 token。"""
+
+    username: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    """登录成功后的令牌。"""
+
+    access_token: str
+    token_type: str = "bearer"

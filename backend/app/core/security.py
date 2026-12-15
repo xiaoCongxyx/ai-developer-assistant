@@ -1,4 +1,12 @@
+from datetime import datetime, timedelta, timezone
+
 import bcrypt
+from jose import jwt
+
+from app.core.config import settings
+
+ALGORITHM = "HS256"
+
 
 def hash_password(plain_password: str) -> str:
     """
@@ -26,3 +34,20 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         plain_password.encode("utf-8"),
         password_hash.encode("utf-8"),
     )
+
+
+def create_access_token(subject: str) -> str:
+    """
+    签发访问令牌。
+
+    subject 一般放用户 id（字符串）。
+    过期时间由配置决定，算法与密钥集中在本模块。
+    """
+    expire = datetime.now(timezone.utc) + timedelta(
+        minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES,
+    )
+    payload = {
+        "sub": subject,
+        "exp": expire,
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=ALGORITHM)

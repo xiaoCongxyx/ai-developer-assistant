@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     # 后续可以通过环境变量切换不同环境的 Collection。
     QDRANT_COLLECTION_NAME: str = "document_chunks"
 
+    # JWT 签名密钥与过期时间。SECRET_KEY 必须来自环境变量，不要写死进仓库。
+    SECRET_KEY: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
     class Config:
         env_file = ".env"
 
