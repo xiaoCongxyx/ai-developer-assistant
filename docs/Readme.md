@@ -14,6 +14,7 @@
 ### Backend
 - FastAPI
 - Python 3.12
+- PostgreSQL / Redis / Qdrant（Docker Compose 编排）
 
 ### AI
 - OpenAI Compatible API
@@ -27,12 +28,46 @@
 
 ## Run
 
-### Frontend
+### 一键（Docker Compose）
 
+前置：安装 Docker，并准备 `backend/.env`（可参考 `backend/.env.example`，需包含 LLM 与 `SECRET_KEY` 等）。
+
+在项目根目录：
+
+```bash
+docker compose up -d --build
+```
+
+| 服务 | 地址 |
+|---|---|
+| 前端 | http://127.0.0.1:8080 |
+| API | http://127.0.0.1:8000 |
+| 就绪检查 | http://127.0.0.1:8000/ready |
+
+常用：
+
+```bash
+docker compose ps
+docker compose logs -f api
+docker compose down
+```
+
+### 本机开发（可选）
+
+**Frontend**
+
+```bash
+cd frontend
 npm install
 npm run dev
+```
 
-### Backend
+**Backend**
 
+```bash
+cd backend
 source .venv/bin/activate
-uvicorn main:app --reload
+uvicorn app.main:app --reload
+```
+
+本机跑 API 时，依赖仍可用 Compose 只起中间件：`docker compose up -d postgres redis qdrant`。
