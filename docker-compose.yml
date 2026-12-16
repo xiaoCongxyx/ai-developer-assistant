@@ -82,6 +82,15 @@ services:
       qdrant:
         condition: service_healthy
 
+  # 前端静态站；浏览器访问 8080，API 仍走宿主机 8000。
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   redis-data:
   qdrant-data:
