@@ -1,6 +1,26 @@
 import axios from 'axios'
 import { getAccessToken } from './authToken'
 
+// 与后端 X-Request-ID 对齐，便于控制台和 docker logs 对单号。
+function createRequestId(): string {
+  return crypto.randomUUID()
+}
+
+// AxiosHeaders / 普通对象都兼容。
+function setHeader(
+  headers: { set?: (name: string, value: string) => void } | Record<string, unknown> | undefined,
+  name: string,
+  value: string,
+) {
+  if (typeof headers?.set === 'function') {
+    headers.set(name, value)
+    return headers
+  }
+  const h = (headers ?? {}) as Record<string, string>
+  h[name] = value
+  return h
+}
+
 const request = axios.create({
   baseURL: 'http://127.0.0.1:8000',
   timeout: 10000,
@@ -11,14 +31,10 @@ request.interceptors.request.use(
   (config) => {
     const token = getAccessToken()
     if (token) {
-      // AxiosHeaders / 普通对象都兼容。
-      if (typeof config.headers?.set === 'function') {
-        config.headers.set('Authorization', `Bearer ${token}`)
-      } else {
-        config.headers = config.headers ?? {}
-        config.headers.Authorization = `Bearer ${token}`
-      }
+      config.headers = setHeader(config.headers, 'Authorization', `Bearer ${token}`) as typeof config.headers
     }
+    // 每笔请求带单号；后端中间件会原样回传并写入访问日志。
+    config.headers = setHeader(config.headers, 'X-Request-ID', createRequestId()) as typeof config.headers
     return config
   },
   (error) => Promise.reject(error),
@@ -41,9 +57,17 @@ function getBearerTokenFromConfig(error: {
 
 // 响应拦截器
 request.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    // return response.data 之前先读头，否则业务侧拿不到 Request ID。
+    const requestId = response.headers?.['x-request-id']
+    if (requestId) {
+      console.debug('[api]', response.config.method, response.config.url, 'request_id=', requestId)
+    }
+    return response.data
+  },
   (error) => {
-    console.error('API Error', error)
+    const requestId = error.response?.headers?.['x-request-id']
+    console.error('API Error', { requestId, error })
 
     const status = error.response?.status
     const url = String(error.config?.url ?? '')
