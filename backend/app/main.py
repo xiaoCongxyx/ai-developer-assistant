@@ -17,6 +17,7 @@ from app.api.auth import router as auth_router
 
 from app.core.database_init import init_database
 from app.core.config import settings
+from app.middleware.request_logging import RequestLoggingMiddleware
 
 
 @asynccontextmanager
@@ -43,8 +44,10 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]  
+    allow_headers=["*"],
 )
+# 后注册的中间件更靠外：先拿到请求、最后写访问日志。
+app.add_middleware(RequestLoggingMiddleware)
 
 # 注册api路由
 app.include_router(chat_router)
