@@ -27,6 +27,17 @@ class Settings(BaseSettings):
     # 默认本机 Redis；未启用时业务仍可先不依赖它。
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # 逗号分隔的 CORS 白名单；换环境只改环境变量，不改 main.py。
+    CORS_ORIGINS: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:8080,http://127.0.0.1:8080"
+    )
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        # 把 "a, b, c" 收成 ["a", "b", "c"]；空段丢掉。
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
     class Config:
         env_file = ".env"
 

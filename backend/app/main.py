@@ -16,6 +16,7 @@ from app.api.health import router as health_router
 from app.api.auth import router as auth_router
 
 from app.core.database_init import init_database
+from app.core.config import settings
 
 
 @asynccontextmanager
@@ -38,13 +39,8 @@ init_database()
 
 app.add_middleware(
     CORSMiddleware,
-    # 开发：Vite 5173；Compose web：8080。localhost 与 127.0.0.1 视为不同源。
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:8080",
-        "http://127.0.0.1:8080",
-    ],
+    # 白名单来自 settings.CORS_ORIGINS（环境变量可覆盖）。
+    allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]  
