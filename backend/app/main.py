@@ -17,6 +17,7 @@ from app.api.auth import router as auth_router
 
 from app.core.database_init import init_database
 from app.core.config import settings
+from app.core.error_handlers import unhandled_exception_handler
 from app.middleware.request_logging import RequestLoggingMiddleware
 
 
@@ -34,6 +35,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+# 未捕获异常统一落日志，并在响应中带回 request_id。
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # ⭐ 应用启动时初始化数据库
 init_database()
