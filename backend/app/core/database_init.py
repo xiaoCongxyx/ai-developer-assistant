@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from app.core.database import engine, SessionLocal
 from app.prompts.default import DEFAULT_SYSTEM_PROMPT
@@ -20,7 +21,15 @@ def init_database():
   """
 
   # ⭐ 根据 Model 创建数据库表
-  Base.metadata.create_all(bind=engine)
+  try:
+    Base.metadata.create_all(bind=engine)
+  except OperationalError as exc:
+    # 启动期连不上库时堆栈很长；先给可执行的下一步。
+    raise RuntimeError(
+      "无法连接数据库。若使用 Compose Postgres，请先执行："
+      "docker compose up -d postgres"
+      "（并确认 backend/.env 的 DATABASE_URL 指向可达地址）。"
+    ) from exc
 
   # 创建数据库 Session
   db = SessionLocal()
