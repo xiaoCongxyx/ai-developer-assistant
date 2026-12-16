@@ -71,3 +71,22 @@ uvicorn app.main:app --reload
 ```
 
 本机跑 API 时，依赖仍可用 Compose 只起中间件：`docker compose up -d postgres redis qdrant`。
+
+## CI
+
+推送或 PR 到 `dev` / `main` 时，GitHub Actions 会跑：
+
+| Workflow | 做什么 |
+|---|---|
+| `frontend-ci` | `frontend` 下 `npm ci` + `npm run type-check` |
+| `backend-ci` | 安装 `requirements.txt`，跑 `tests.test_tool_calling` 与 `tests.test_search_scope`（不依赖本机 Qdrant/LLM） |
+
+本地等价命令：
+
+```bash
+cd frontend && npm ci && npm run type-check
+
+cd backend
+# 需具备 Settings 所需环境变量（或已有 .env）
+python -m unittest tests.test_tool_calling tests.test_search_scope -v
+```
