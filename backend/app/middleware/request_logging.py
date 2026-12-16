@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 import uuid
@@ -10,7 +11,7 @@ logger = logging.getLogger("app.access")
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
-    """为每个请求分配 Request ID，并记录方法/路径/状态码/耗时。"""
+    """为每个请求分配 Request ID，并记录方法/路径/状态码/耗时（一行 JSON）。"""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         # 客户端可传入；没有则服务端生成。便于前后端用同一 ID 对日志。
@@ -22,12 +23,17 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         elapsed_ms = (time.perf_counter() - started) * 1000
 
         response.headers["X-Request-ID"] = request_id
+        # 结构化访问日志：固定字段，便于检索与后续接入日志平台。
         logger.info(
-            "method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
-            request.method,
-            request.url.path,
-            response.status_code,
-            elapsed_ms,
-            request_id,
+            json.dumps(
+                {
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": round(elapsed_ms, 1),
+                    "request_id": request_id,
+                },
+                ensure_ascii=False,
+            )
         )
         return response
