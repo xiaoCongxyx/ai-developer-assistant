@@ -72,6 +72,16 @@ uvicorn app.main:app --reload
 
 本机跑 API 时，依赖仍可用 Compose 只起中间件：`docker compose up -d postgres redis qdrant`。
 
+**排障：本机启 API 报无法连接数据库**
+
+`backend/.env` 若使用 Postgres（`postgresql+psycopg2://...@localhost:5432/...`），必须先起数据库：
+
+```bash
+docker compose up -d postgres
+```
+
+确认 Docker Desktop 已运行，且 `docker compose ps` 里 postgres 为 healthy。启动失败时终端也会提示上述命令。
+
 ## CI
 
 推送或 PR 到 `dev` / `main` 时，GitHub Actions 会跑：
