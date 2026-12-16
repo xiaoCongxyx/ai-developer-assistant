@@ -88,7 +88,11 @@ services:
 
   # 前端静态站；浏览器访问 8080，API 仍走宿主机 8000。
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        # Vite 构建期嵌入；改地址后需 --build 才会进镜像。
+        VITE_API_BASE_URL: http://127.0.0.1:8000
     restart: unless-stopped
     ports:
       - "8080:80"
