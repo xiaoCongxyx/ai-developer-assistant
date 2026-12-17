@@ -3,6 +3,7 @@ import logging
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exceptions import RequestValidationError
 
 logger = logging.getLogger("app.error")
 
@@ -39,5 +40,19 @@ async def http_exception_handler(
     return JSONResponse(
         status_code=exc.status_code,
         content=content,
+        headers={"X-Request-ID": request_id},
+    )
+
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """参数/体校验失败：保留 422 与 errors，补上 request_id。"""
+    request_id = getattr(request.state, "request_id", None) or "unknown"
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": exc.errors(),
+            "request_id": request_id,
+        },
         headers={"X-Request-ID": request_id},
     )
