@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.chat import (
     init_chat_dependencies,
@@ -17,7 +18,7 @@ from app.api.auth import router as auth_router
 
 from app.core.database_init import init_database
 from app.core.config import settings
-from app.core.error_handlers import unhandled_exception_handler
+from app.core.error_handlers import http_exception_handler, unhandled_exception_handler
 from app.middleware.request_logging import RequestLoggingMiddleware
 
 
@@ -36,9 +37,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# 未捕获异常统一落日志，并在响应中带回 request_id。
-app.add_exception_handler(Exception, unhandled_exception_handler)
-
 # ⭐ 应用启动时初始化数据库
 init_database()
 
@@ -54,6 +52,10 @@ app.add_middleware(
 )
 # 后注册的中间件更靠外：先拿到请求、最后写访问日志。
 app.add_middleware(RequestLoggingMiddleware)
+
+# 用 Starlette 基类：覆盖框架 404 与 FastAPI HTTPException（401 等）。
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # 注册api路由
 app.include_router(chat_router)

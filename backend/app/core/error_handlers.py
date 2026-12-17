@@ -2,6 +2,7 @@ import logging
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("app.error")
 
@@ -21,5 +22,22 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
             "detail": "Internal Server Error",
             "request_id": request_id,
         },
+        headers={"X-Request-ID": request_id},
+    )
+
+
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    """预期内错误：保留原 status/detail，补上 request_id 便于对日志。
+
+    注册 Starlette 的 HTTPException 基类，这样 FastAPI 的 HTTPException
+    与框架自己的 404 都能进同一处理器。
+    """
+    request_id = getattr(request.state, "request_id", None) or "unknown"
+    content = {"detail": exc.detail, "request_id": request_id}
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=content,
         headers={"X-Request-ID": request_id},
     )
