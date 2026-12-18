@@ -1,7 +1,11 @@
 import unittest
 from unittest.mock import MagicMock
 
-from app.core.job_queue import dequeue_document_job, enqueue_document_job
+from app.core.job_queue import (
+    blocking_dequeue_document_job,
+    dequeue_document_job,
+    enqueue_document_job,
+)
 
 
 class TestDocumentJobQueue(unittest.TestCase):
@@ -21,3 +25,15 @@ class TestDocumentJobQueue(unittest.TestCase):
         redis_client = MagicMock()
         redis_client.rpop.return_value = "7"
         self.assertEqual(dequeue_document_job(redis_client), 7)
+
+    def test_blocking_dequeue_uses_brpop(self):
+        redis_client = MagicMock()
+        redis_client.brpop.return_value = ("document:jobs", "9")
+        self.assertEqual(blocking_dequeue_document_job(redis_client, 5), 9)
+        redis_client.brpop.assert_called_once()
+
+    def test_blocking_dequeue_timeout_returns_none(self):
+        redis_client = MagicMock()
+        redis_client.brpop.return_value = None
+        self.assertIsNone(blocking_dequeue_document_job(redis_client, 5))
+

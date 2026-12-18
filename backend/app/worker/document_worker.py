@@ -1,0 +1,58 @@
+"""
+文档处理 Worker：从 Redis 队列 BRPOP 取任务并执行（与 LPUSH 组成 FIFO）。
+
+启动（在 backend 目录、已激活 venv、.env 已配置）：
+
+    python -m app.worker.document_worker
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import signal
+
+from app.core.job_queue import blocking_dequeue_document_job
+from app.core.redis_client import get_redis
+from app.tasks.document_tasks import process_document_task
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("app.worker.document")
+
+_should_stop = False
+
+
+def _handle_stop(signum: int, frame: object) -> None:
+    global _should_stop
+    _should_stop = True
+    logger.info("document_worker_stop_requested signal=%s", signum)
+
+
+async def run_forever() -> None:
+    signal.signal(signal.SIGINT, _handle_stop)
+    signal.signal(signal.SIGTERM, _handle_stop)
+
+    redis_client = get_redis()
+    logger.info("document_worker_started")
+    try:
+        while not _should_stop:
+            # brpop 在线程里跑，避免阻塞事件循环（redis-py 默认同步客户端）。
+            job_id = await asyncio.to_thread(
+                blocking_dequeue_document_job,
+                redis_client,
+                5,
+            )
+            if job_id is None:
+                continue
+            logger.info("document_job_dequeued document_id=%s", job_id)
+            await process_document_task(job_id)
+    finally:
+        redis_client.close()
+        logger.info("document_worker_stopped")
+
+
+if __name__ == "__main__":
+    asyncio.run(run_forever())

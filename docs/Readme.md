@@ -72,6 +72,16 @@ uvicorn app.main:app --reload
 
 本机跑 API 时，依赖仍可用 Compose 只起中间件：`docker compose up -d postgres redis qdrant`。
 
+**文档处理 Worker（与 API 分开）**
+
+上传/重试只把任务推入 Redis；需另开进程消费：
+
+```bash
+cd backend
+source .venv/bin/activate
+python -m app.worker.document_worker
+```
+
 **排障：本机启 API 报无法连接数据库**
 
 `backend/.env` 若使用 Postgres（`postgresql+psycopg2://...@localhost:5432/...`），必须先起数据库：
