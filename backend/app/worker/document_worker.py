@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import time
 
 from app.core.job_queue import (
     blocking_dequeue_document_job,
@@ -60,11 +61,24 @@ async def run_forever() -> None:
             if job_id is None:
                 continue
             logger.info("document_job_dequeued document_id=%s", job_id)
+            started = time.perf_counter()
             try:
                 await process_document_task(job_id)
+                elapsed_ms = (time.perf_counter() - started) * 1000
+                # 与 HTTP access 日志同字段名 duration_ms，方便以后接日志平台
+                logger.info(
+                    "document_job_succeeded document_id=%s duration_ms=%.1f",
+                    job_id,
+                    elapsed_ms,
+                )
             except Exception:
+                elapsed_ms = (time.perf_counter() - started) * 1000
                 # 主队列已弹出；失败写入死信，worker 继续跑，避免毒消息卡死循环外退出。
-                logger.exception("document_job_failed document_id=%s", job_id)
+                logger.exception(
+                    "document_job_failed document_id=%s duration_ms=%.1f",
+                    job_id,
+                    elapsed_ms,
+                )
                 try:
                     enqueue_document_dead_letter(redis_client, job_id)
                 except Exception:
