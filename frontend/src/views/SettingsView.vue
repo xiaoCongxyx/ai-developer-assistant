@@ -118,6 +118,44 @@ onMounted(async () => {
           </dd>
         </div>
       </dl>
+
+      <div v-if="ready.queue" class="queue-soft">
+        <div class="queue-soft__title">queue（软指标，不单独导致 503）</div>
+        <template v-if="ready.queue.error">
+          <code class="is-error">{{ ready.queue.error }}</code>
+        </template>
+        <dl v-else class="settings-list">
+          <div class="settings-row">
+            <dt><span class="settings-row__label">pending</span></dt>
+            <dd><code>{{ ready.queue.pending }}</code></dd>
+          </div>
+          <div class="settings-row">
+            <dt><span class="settings-row__label">dead</span></dt>
+            <dd><code>{{ ready.queue.dead }}</code></dd>
+          </div>
+          <div class="settings-row">
+            <dt><span class="settings-row__label">worker</span></dt>
+            <dd>
+              <code :class="{ 'is-error': ready.queue.worker === 'stale' }">
+                {{ ready.queue.worker }}
+                <template v-if="ready.queue.worker_count != null">
+                  （{{ ready.queue.worker_count }}）
+                </template>
+              </code>
+            </dd>
+          </div>
+          <div
+            v-if="ready.queue.worker_ids && ready.queue.worker_ids.length"
+            class="settings-row"
+          >
+            <dt><span class="settings-row__label">worker_ids</span></dt>
+            <dd><code>{{ ready.queue.worker_ids.join(', ') }}</code></dd>
+          </div>
+        </dl>
+        <router-link class="queue-soft__link" to="/document-jobs">
+          前往队列运维
+        </router-link>
+      </div>
     </div>
 
     <el-alert
@@ -234,6 +272,39 @@ onMounted(async () => {
 
 .settings-row code.is-error {
   color: var(--el-color-danger);
+}
+
+.queue-soft {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.queue-soft__title {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.queue-soft code.is-error {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  color: var(--el-color-danger);
+  font-size: 13px;
+}
+
+.queue-soft__link {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+
+.queue-soft__link:hover {
+  text-decoration: underline;
 }
 
 .settings-view::-webkit-scrollbar {
