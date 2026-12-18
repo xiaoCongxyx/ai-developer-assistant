@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from openai import AsyncOpenAI
 from qdrant_client import AsyncQdrantClient
+from redis import Redis
 from sqlalchemy import text
 
+from app.api.deps import get_redis_client
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.core.redis_client import get_redis
 
 router = APIRouter(tags=["health"])
 
@@ -25,7 +26,10 @@ def health():
 
 
 @router.get("/ready")
-async def ready(response: Response):
+async def ready(
+    response: Response,
+    redis_client: Redis = Depends(get_redis_client),
+):
     """
     就绪检查。
 
@@ -44,7 +48,7 @@ async def ready(response: Response):
     except Exception as exc:
         checks["database"] = f"error: {exc}" # 数据库异常
 
-    # 探活用短连接，不复用聊天进程里的长连接客户端。
+    # Qdrant/LLM 探活用短连接，不复用业务长连接客户端。
     client = AsyncQdrantClient(
         host=settings.QDRANT_HOST,
         port=settings.QDRANT_PORT,
@@ -72,15 +76,12 @@ async def ready(response: Response):
     finally:
         await llm_client.close()
 
-    # Redis 探活：ping 即可，不读写业务 key。
-    redis_client = get_redis()
+    # Redis：复用 lifespan 客户端 ping，验证业务真实依赖路径。
     try:
         redis_client.ping()
         checks["redis"] = "ok"
     except Exception as exc:
         checks["redis"] = f"error: {exc}"
-    finally:
-        redis_client.close()
 
     all_ok = all(value == "ok" for value in checks.values())
     if not all_ok:
