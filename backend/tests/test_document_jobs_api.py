@@ -52,3 +52,12 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"count": 2})
+
+    def test_job_stats(self):
+        # llen 会被调两次（pending + dead）；用 side_effect 区分
+        self.redis_client.llen.side_effect = [3, 1]
+
+        response = self.client.get("/document-jobs/stats")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"pending": 3, "dead": 1})

@@ -87,7 +87,11 @@ python -m app.worker.document_worker
 消费失败的 `document_id` 会进入死信队列（默认 key：`document:jobs:dead`），主 worker 继续运行。登录后可调用：
 
 ```bash
-# 查看死信积压
+# 主队列 + 死信积压
+curl -s http://127.0.0.1:8000/document-jobs/stats \
+  -H "Authorization: Bearer <token>"
+
+# 仅死信条数
 curl -s http://127.0.0.1:8000/document-jobs/dead-letter \
   -H "Authorization: Bearer <token>"
 
@@ -96,7 +100,7 @@ curl -s -X POST http://127.0.0.1:8000/document-jobs/dead-letter/replay \
   -H "Authorization: Bearer <token>"
 ```
 
-`GET` 返回 `{"count": N}`；`POST` 一次重放一条，空死信返回 404。只搬队列，不改文档 DB 状态。
+`GET /stats` 返回 `{"pending": N, "dead": M}`；`POST` 一次重放一条，空死信返回 404。只搬队列，不改文档 DB 状态。
 
 **排障：本机启 API 报无法连接数据库**
 

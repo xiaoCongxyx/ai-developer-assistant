@@ -87,3 +87,13 @@ def count_document_dead_letter(redis_client: Redis) -> int:
     key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
     return int(redis_client.llen(key) or 0)
 
+
+def count_document_job(redis_client: Redis) -> int:
+    """
+    返回主队列当前长度（待 worker 消费的积压）。
+
+    与死信 count 对称：都用 LLEN，只读、O(1)。
+    """
+    key = settings.DOCUMENT_JOB_QUEUE_KEY
+    return int(redis_client.llen(key) or 0)
+

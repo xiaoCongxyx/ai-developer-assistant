@@ -6,6 +6,7 @@ from redis import Redis
 from app.api.deps import get_current_user, get_redis_client
 from app.core.job_queue import (
     count_document_dead_letter,
+    count_document_job,
     replay_document_dead_letter,
 )
 from app.models.user import User
@@ -14,6 +15,24 @@ router = APIRouter(
     prefix="/document-jobs",
     tags=["DocumentJobs"],
 )
+
+
+@router.get(
+    "/stats",
+    summary="查看主队列与死信积压",
+)
+async def get_document_job_stats(
+    redis_client: Redis = Depends(get_redis_client),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """
+    解决什么：一眼看到待处理 vs 失败积压。
+    pending = 主队列；dead = 死信。
+    """
+    return {
+        "pending": count_document_job(redis_client),
+        "dead": count_document_dead_letter(redis_client),
+    }
 
 
 @router.get(
