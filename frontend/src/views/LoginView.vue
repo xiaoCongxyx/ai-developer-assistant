@@ -35,9 +35,23 @@ async function handleSubmit() {
 
     // replace 避免登录页留在历史栈里；目标由守卫与 safeRedirect 共同约束。
     await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('登录失败', error)
-    errorMessage.value = '用户名或密码错误'
+    const err = error as {
+      response?: { status?: number; data?: { detail?: unknown } }
+    }
+    const status = err.response?.status
+    const detail = err.response?.data?.detail
+
+    if (status === 429) {
+      // 与后端登录限流文案对齐，避免被误当成密码错误。
+      errorMessage.value =
+        typeof detail === 'string' ? detail : '登录尝试过多，请稍后再试'
+    } else if (status === 401) {
+      errorMessage.value = '用户名或密码错误'
+    } else {
+      errorMessage.value = '登录失败，请稍后重试'
+    }
   } finally {
     loading.value = false
   }
