@@ -97,13 +97,13 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
     ):
         self.redis_client.llen.return_value = 2
         self.redis_client.lrange.return_value = ["9", "8"]
-        found = MagicMock(
-            id=9,
-            knowledge_base_id=1,
-            name="a.pdf",
-            status="failed",
-            error_message="boom",
-        )
+        # 注意：MagicMock(name=...) 的 name 是 mock 自带参数，不会变成属性
+        found = MagicMock()
+        found.id = 9
+        found.knowledge_base_id = 1
+        found.name = "a.pdf"
+        found.status = "failed"
+        found.error_message = "boom"
         mock_list_docs.return_value = [found]
 
         response = self.client.get("/document-jobs/dead-letter")
