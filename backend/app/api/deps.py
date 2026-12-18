@@ -1,16 +1,13 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from collections.abc import Generator
 from redis import Redis
 
 from app.core.database import SessionLocal
 from app.core.security import decode_access_token
 from app.models.user import User
-
-from app.core.redis_client import get_redis
 
 # 定义 HTTPBearer 实例，auto_error=False 表示不自动抛出异常，而是返回 None。
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -28,14 +25,9 @@ def get_db():
     finally:
         db.close()
 
-def get_redis_client() -> Generator[Redis, None, None]:
-    """请求级 Redis：用完关闭，避免连接泄漏。"""
-    client = get_redis()
-
-    try:
-        yield client
-    finally:
-        client.close()
+def get_redis_client(request: Request) -> Redis:
+    """从应用状态取复用连接；不再每请求 close。"""
+    return request.app.state.redis
 
 
 def get_current_user(

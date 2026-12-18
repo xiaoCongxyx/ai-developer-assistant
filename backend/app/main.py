@@ -22,14 +22,21 @@ from app.core.config import settings
 from app.core.error_handlers import http_exception_handler, unhandled_exception_handler, validation_exception_handler
 from app.middleware.request_logging import RequestLoggingMiddleware
 
+from app.core.redis_client import get_redis
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # yield 之前：进程已启动，还没开始处理请求。
     await init_chat_dependencies()
-    yield
-    # yield 之后：进程准备退出，关闭启动时打开的连接。
-    await shutdown_chat_dependencies()
+    # 进程级 Redis：启动创建，退出关闭。
+    app.state.redis = get_redis()
+    try:
+        yield
+    finally:
+        # yield 之后：进程准备退出，关闭启动时打开的连接。
+        app.state.redis.close()
+        await shutdown_chat_dependencies()
 
 
 app = FastAPI(
