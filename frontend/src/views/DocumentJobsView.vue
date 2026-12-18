@@ -10,14 +10,22 @@ import {
   type DocumentJobStats,
   type DeadLetterItem,
 } from '@/api/documentJobs'
+import { storage } from '@/utils/storage'
+import { STORAGE_KEYS } from '@/utils/storage/keys'
 
 const AUTO_REFRESH_MS = 10_000
+
+function readAutoRefreshPreference(): boolean {
+  const saved = storage.get<boolean>(STORAGE_KEYS.DOCUMENT_JOBS_AUTO_REFRESH)
+  // 从未设置过：默认开启
+  return saved === null ? true : saved
+}
 
 const stats = ref<DocumentJobStats | null>(null)
 const items = ref<DeadLetterItem[]>([])
 const loading = ref(false)
 const acting = ref(false)
-const autoRefresh = ref(true)
+const autoRefresh = ref(readAutoRefreshPreference())
 
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -137,6 +145,7 @@ async function onRemoveRow(row: DeadLetterItem) {
 }
 
 watch(autoRefresh, (enabled) => {
+  storage.set(STORAGE_KEYS.DOCUMENT_JOBS_AUTO_REFRESH, enabled)
   if (enabled) startAutoRefresh()
   else stopAutoRefresh()
 })
