@@ -13,6 +13,7 @@ from app.core.job_queue import (
     enqueue_document_job,
     list_document_dead_letter_ids,
     list_document_worker_ids,
+    remove_document_dead_letter,
 )
 from app.models.user import User
 from app.services.document import (
@@ -131,3 +132,32 @@ async def replay_dead_letter_api(
 
     enqueue_document_job(redis_client, document_id)
     return {"document_id": document_id, "status": "replayed"}
+
+
+@router.delete(
+    "/dead-letter/{document_id}",
+    summary="从死信移除指定文档 id",
+)
+async def remove_dead_letter_item(
+    document_id: int,
+    redis_client: Redis = Depends(get_redis_client),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """
+    清理幽灵死信项（DB 已无的 document_id）。
+
+    文档仍存在时应走 replay，避免误丢可重试任务。
+    """
+    if get_document_by_id(db, document_id) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="文档仍存在，请使用 replay 重放，或先删除文档后再清理死信",
+        )
+    removed = remove_document_dead_letter(redis_client, document_id)
+    if removed == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="死信中不存在该 document_id",
+        )
+    return {"document_id": document_id, "removed": removed}

@@ -105,6 +105,22 @@ def list_document_dead_letter_ids(
     return [int(raw) for raw in raw_list]
 
 
+def remove_document_dead_letter(redis_client: Redis, document_id: int) -> int:
+    """
+    从死信 List 删除指定 document_id（LREM count=0 删全部匹配）。
+
+    返回实际删除条数。用于清理幽灵 id，不是业务重试。
+    """
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    removed = redis_client.lrem(key, 0, str(document_id))
+    logger.info(
+        "document_job_dead_letter_removed document_id=%s removed=%s",
+        document_id,
+        removed,
+    )
+    return int(removed or 0)
+
+
 def count_document_job(redis_client: Redis) -> int:
     """
     返回主队列当前长度（待 worker 消费的积压）。

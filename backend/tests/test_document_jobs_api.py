@@ -90,6 +90,42 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.redis_client.lpush.assert_called_once()
         self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
 
+    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
+    def test_remove_missing_document_from_dead(
+        self,
+        _mock_get_by_id: MagicMock,
+    ):
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.delete("/document-jobs/dead-letter/99")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"document_id": 99, "removed": 1})
+        self.redis_client.lrem.assert_called_once()
+
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_remove_existing_document_rejected(
+        self,
+        mock_get_by_id: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=11)
+
+        response = self.client.delete("/document-jobs/dead-letter/11")
+
+        self.assertEqual(response.status_code, 400)
+        self.redis_client.lrem.assert_not_called()
+
+    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
+    def test_remove_not_in_dead_returns_404(
+        self,
+        _mock_get_by_id: MagicMock,
+    ):
+        self.redis_client.lrem.return_value = 0
+
+        response = self.client.delete("/document-jobs/dead-letter/99")
+
+        self.assertEqual(response.status_code, 404)
+
     @patch("app.api.document_jobs.list_documents_by_ids")
     def test_dead_letter_stats_with_items(
         self,
