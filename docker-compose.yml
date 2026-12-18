@@ -100,6 +100,20 @@ services:
       QDRANT_PORT: 6333
     volumes:
       - ./backend/storage:/app/storage
+    # 存活看心跳 key：循环在跑会定期 SET；TTL 过期则 unhealthy。
+    # 与 api 的 /health 类似：查的是「本角色是否在工作」，不是整栈 /ready。
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from app.core.redis_client import get_redis; from app.core.job_queue import document_worker_heartbeat_alive; r=get_redis(); ok=document_worker_heartbeat_alive(r); r.close(); raise SystemExit(0 if ok else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     depends_on:
       postgres:
         condition: service_healthy
