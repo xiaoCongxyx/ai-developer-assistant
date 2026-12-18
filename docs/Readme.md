@@ -89,7 +89,7 @@ docker compose up -d postgres
 | Workflow | 做什么 |
 |---|---|
 | `frontend-ci` | `frontend` 下 `npm ci` + `npm run type-check` |
-| `backend-ci` | 安装 `requirements.txt`，跑 `tests.test_tool_calling` 与 `tests.test_search_scope`（不依赖本机 Qdrant/LLM） |
+| `backend-ci` | 安装 `requirements.txt`，跑 `tests.test_tool_calling`、`tests.test_search_scope`、`tests.test_login_rate_limit`（不依赖本机 Qdrant/LLM） |
 
 本地等价命令：
 
@@ -98,5 +98,5 @@ cd frontend && npm ci && npm run type-check
 
 cd backend
 # 需具备 Settings 所需环境变量（或已有 .env）
-python -m unittest tests.test_tool_calling tests.test_search_scope -v
+python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit -v
 ```
