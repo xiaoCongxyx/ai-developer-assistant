@@ -3,9 +3,11 @@ from unittest.mock import MagicMock
 
 from app.core.job_queue import (
     blocking_dequeue_document_job,
+    dequeue_document_dead_letter,
     dequeue_document_job,
     enqueue_document_dead_letter,
     enqueue_document_job,
+    replay_document_dead_letter,
 )
 
 
@@ -43,4 +45,27 @@ class TestDocumentJobQueue(unittest.TestCase):
         enqueue_document_dead_letter(redis_client, 3)
         redis_client.lpush.assert_called_once()
         self.assertEqual(redis_client.lpush.call_args.args[1], "3")
+
+    def test_dequeue_dead_letter_empty_returns_none(self):
+        redis_client = MagicMock()
+        redis_client.rpop.return_value = None
+        self.assertIsNone(dequeue_document_dead_letter(redis_client))
+
+    def test_replay_dead_letter_moves_to_main_queue(self):
+        redis_client = MagicMock()
+        # 第一次 rpop：从死信取出；之后主队列 enqueue 用 lpush
+        redis_client.rpop.return_value = "7"
+
+        replayed = replay_document_dead_letter(redis_client)
+
+        self.assertEqual(replayed, 7)
+        redis_client.rpop.assert_called_once()
+        redis_client.lpush.assert_called_once()
+        self.assertEqual(redis_client.lpush.call_args.args[1], "7")
+
+    def test_replay_dead_letter_empty_returns_none(self):
+        redis_client = MagicMock()
+        redis_client.rpop.return_value = None
+        self.assertIsNone(replay_document_dead_letter(redis_client))
+        redis_client.lpush.assert_not_called()
 

@@ -84,7 +84,7 @@ source .venv/bin/activate
 python -m app.worker.document_worker
 ```
 
-消费失败的 `document_id` 会进入死信队列（默认 key：`document:jobs:dead`），主 worker 继续运行；从死信重放可下一步再做。
+消费失败的 `document_id` 会进入死信队列（默认 key：`document:jobs:dead`），主 worker 继续运行。队列层可用 `replay_document_dead_letter` 把一条死信挪回主队列；HTTP 重放接口下一步再挂。
 
 **排障：本机启 API 报无法连接数据库**
 

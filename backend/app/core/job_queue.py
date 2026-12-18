@@ -47,3 +47,32 @@ def enqueue_document_dead_letter(redis_client: Redis, document_id: int) -> None:
     redis_client.lpush(key, str(document_id))
     logger.warning("document_job_dead_letter document_id=%s", document_id)
 
+
+def dequeue_document_dead_letter(redis_client: Redis) -> int | None:
+    """
+    非阻塞从死信弹出一条。
+
+    解决什么：运维/API 要把失败任务挪回主队列前，先从 dead 取出。
+    为什么 RPOP：与 LPUSH 配对，和主队列一样保持 FIFO（先失败的先重放）。
+    """
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    raw = redis_client.rpop(key)
+    if raw is None:
+        return None
+    return int(raw)
+
+
+def replay_document_dead_letter(redis_client: Redis) -> int | None:
+    """
+    从死信弹出一条并重新入主队列。
+
+    返回重放的 document_id；死信为空则返回 None。
+    边界：只搬队列，不改 DB 状态；业务侧若需 pending，用已有 retry API。
+    """
+    document_id = dequeue_document_dead_letter(redis_client)
+    if document_id is None:
+        return None
+    enqueue_document_job(redis_client, document_id)
+    logger.info("document_job_dead_letter_replayed document_id=%s", document_id)
+    return document_id
+
