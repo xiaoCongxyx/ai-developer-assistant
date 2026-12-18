@@ -15,7 +15,11 @@ from app.core.job_queue import (
     list_document_worker_ids,
 )
 from app.models.user import User
-from app.services.document import get_document_by_id, retry_document
+from app.services.document import (
+    get_document_by_id,
+    list_documents_by_ids,
+    retry_document,
+)
 
 router = APIRouter(
     prefix="/document-jobs",
@@ -48,20 +52,42 @@ async def get_document_job_stats(
 
 @router.get(
     "/dead-letter",
-    summary="查看死信积压与 id 列表",
+    summary="查看死信积压与文档摘要",
 )
 async def get_dead_letter_stats(
     redis_client: Redis = Depends(get_redis_client),
+    db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
     limit: int = Query(50, ge=1, le=200),
 ) -> dict:
-    """只读：条数 + 最多 limit 条 document_id，不弹出。"""
+    """
+    只读：队列 id + 批量查库组装摘要，不弹出。
+
+    document_ids 保留兼容；items 含 name/status 等，幽灵 id 标 missing。
+    """
+    ids = list_document_dead_letter_ids(redis_client, limit=limit)
+    docs = {d.id: d for d in list_documents_by_ids(db, ids)}
+    items: list[dict] = []
+    for document_id in ids:
+        doc = docs.get(document_id)
+        if doc is None:
+            items.append({"document_id": document_id, "missing": True})
+            continue
+        error = doc.error_message or ""
+        items.append(
+            {
+                "document_id": doc.id,
+                "knowledge_base_id": doc.knowledge_base_id,
+                "name": doc.name,
+                "status": doc.status,
+                "error_message": error[:200] or None,
+                "missing": False,
+            }
+        )
     return {
         "count": count_document_dead_letter(redis_client),
-        "document_ids": list_document_dead_letter_ids(
-            redis_client,
-            limit=limit,
-        ),
+        "document_ids": ids,
+        "items": items,
     }
 
 

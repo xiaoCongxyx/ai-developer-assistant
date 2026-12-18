@@ -90,16 +90,41 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.redis_client.lpush.assert_called_once()
         self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
 
-    def test_dead_letter_stats(self):
+    @patch("app.api.document_jobs.list_documents_by_ids")
+    def test_dead_letter_stats_with_items(
+        self,
+        mock_list_docs: MagicMock,
+    ):
         self.redis_client.llen.return_value = 2
         self.redis_client.lrange.return_value = ["9", "8"]
+        found = MagicMock(
+            id=9,
+            knowledge_base_id=1,
+            name="a.pdf",
+            status="failed",
+            error_message="boom",
+        )
+        mock_list_docs.return_value = [found]
 
         response = self.client.get("/document-jobs/dead-letter")
 
         self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 2)
+        self.assertEqual(body["document_ids"], [9, 8])
         self.assertEqual(
-            response.json(),
-            {"count": 2, "document_ids": [9, 8]},
+            body["items"],
+            [
+                {
+                    "document_id": 9,
+                    "knowledge_base_id": 1,
+                    "name": "a.pdf",
+                    "status": "failed",
+                    "error_message": "boom",
+                    "missing": False,
+                },
+                {"document_id": 8, "missing": True},
+            ],
         )
 
     def test_job_stats(self):

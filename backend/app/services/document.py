@@ -111,6 +111,16 @@ def get_document_by_id(db: Session, document_id: int) -> Document | None:
     ).scalar_one_or_none()
 
 
+def list_documents_by_ids(db: Session, document_ids: list[int]) -> list[Document]:
+    """按 id 批量取文档；顺序不保证与入参一致，由调用方再对齐。"""
+    if not document_ids:
+        return []
+    result = db.execute(
+        select(Document).where(Document.id.in_(document_ids))
+    )
+    return list(result.scalars().all())
+
+
 def retry_document(db: Session, document: Document) -> Document:
     """
     重置失败文档，准备重新处理。
