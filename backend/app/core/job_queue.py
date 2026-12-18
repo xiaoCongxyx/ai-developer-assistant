@@ -39,3 +39,11 @@ def blocking_dequeue_document_job(
         return None
     _, raw = item
     return int(raw)
+
+
+def enqueue_document_dead_letter(redis_client: Redis, document_id: int) -> None:
+    """消费失败时写入死信队列，便于排查与人工重试。"""
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    redis_client.lpush(key, str(document_id))
+    logger.warning("document_job_dead_letter document_id=%s", document_id)
+

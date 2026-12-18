@@ -31,8 +31,9 @@ class Settings(BaseSettings):
     LOGIN_FAIL_LIMIT: int = 5
     LOGIN_FAIL_WINDOW_SECONDS: int = 60
 
-    # 文档处理任务队列 key
+    # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
+    DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"
 
     # 逗号分隔的 CORS 白名单；换环境只改环境变量，不改 main.py。
     CORS_ORIGINS: str = (

@@ -12,7 +12,10 @@ import asyncio
 import logging
 import signal
 
-from app.core.job_queue import blocking_dequeue_document_job
+from app.core.job_queue import (
+    blocking_dequeue_document_job,
+    enqueue_document_dead_letter,
+)
 from app.core.redis_client import get_redis
 from app.tasks.document_tasks import process_document_task
 
@@ -48,7 +51,18 @@ async def run_forever() -> None:
             if job_id is None:
                 continue
             logger.info("document_job_dequeued document_id=%s", job_id)
-            await process_document_task(job_id)
+            try:
+                await process_document_task(job_id)
+            except Exception:
+                # 主队列已弹出；失败写入死信，worker 继续跑，避免毒消息卡死循环外退出。
+                logger.exception("document_job_failed document_id=%s", job_id)
+                try:
+                    enqueue_document_dead_letter(redis_client, job_id)
+                except Exception:
+                    logger.exception(
+                        "document_job_dead_letter_failed document_id=%s",
+                        job_id,
+                    )
     finally:
         redis_client.close()
         logger.info("document_worker_stopped")

@@ -111,3 +111,5 @@ async def process_document_task(document_id: int) -> None:
                         "更新文档失败状态失败：document_id=%s",
                         document_id,
                     )
+            # 重新抛出，让 worker 写入死信队列；跳过/不存在等正常 return 不进死信。
+            raise

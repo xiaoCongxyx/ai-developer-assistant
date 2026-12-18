@@ -84,6 +84,8 @@ source .venv/bin/activate
 python -m app.worker.document_worker
 ```
 
+消费失败的 `document_id` 会进入死信队列（默认 key：`document:jobs:dead`），主 worker 继续运行；从死信重放可下一步再做。
+
 **排障：本机启 API 报无法连接数据库**
 
 `backend/.env` 若使用 Postgres（`postgresql+psycopg2://...@localhost:5432/...`），必须先起数据库：
