@@ -140,7 +140,8 @@ def retry_document(db: Session, document: Document) -> Document:
     new_status = DocumentStatusTransition.transition(current_status, target=DocumentStatus.PENDING)
 
     document.status = new_status.value
-    document.error_message = None
+    # 列是 NOT NULL + 默认 ""；写 None 会在 commit 时触发数据库约束错误。
+    document.error_message = ""
 
     try:
         # 5. 提交事务

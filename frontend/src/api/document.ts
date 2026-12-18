@@ -74,8 +74,8 @@ export const uploadDocument = async (knowledgeBaseId: number, file: File) => {
  * @param documentId 文档 ID
  */
 export const retryDocument = async (knowledgeBaseId: number, documentId: number) => {
-  const res = request.post<Document, Document>(
+  // POST 无 body；必须 await，与其它 document API 一致
+  return await request.post<Document, Document>(
     `/knowledge-bases/${knowledgeBaseId}/documents/${documentId}/retry`,
   )
-  return res
 }
