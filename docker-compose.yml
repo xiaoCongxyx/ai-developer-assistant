@@ -86,6 +86,28 @@ services:
       qdrant:
         condition: service_healthy
 
+  # 文档队列消费者；与 api 同镜像、同 storage，只改启动命令。
+  document-worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker.document_worker"]
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://app:app@postgres:5432/ai_developer_assistant
+      REDIS_URL: redis://redis:6379/0
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+    volumes:
+      - ./backend/storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
   # 前端静态站；浏览器访问 8080，API 仍走宿主机 8000。
   web:
     build:

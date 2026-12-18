@@ -38,17 +38,19 @@
 docker compose up -d --build
 ```
 
-| 服务 | 地址 |
+| 服务 | 地址 / 说明 |
 |---|---|
 | 前端 | http://127.0.0.1:8080 |
 | API | http://127.0.0.1:8000 |
 | 就绪检查 | http://127.0.0.1:8000/ready |
+| document-worker | 消费 Redis 文档队列（无对外端口） |
 
 常用：
 
 ```bash
 docker compose ps
 docker compose logs -f api
+docker compose logs -f document-worker
 docker compose down
 ```
 
@@ -74,7 +76,7 @@ uvicorn app.main:app --reload
 
 **文档处理 Worker（与 API 分开）**
 
-上传/重试只把任务推入 Redis；需另开进程消费：
+上传/重试只把任务推入 Redis。Compose 一键启动已包含 `document-worker`；本机开发可另开进程：
 
 ```bash
 cd backend
