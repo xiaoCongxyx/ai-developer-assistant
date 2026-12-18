@@ -82,13 +82,15 @@ class QdrantVectorStore(VectorStore):
 
         如果 Point 不存在 → 创建
         如果 Point 已存在 → 更新
+
+        写入前幂等确保 Collection 存在，避免空 Qdrant 上 NOT_FOUND。
         """
 
         if not collection_name.strip():
             raise ValueError("集合名称不能为空")
         if not points:
             logger.debug("upsert 空列表，跳过")
-            return 0
+            return
 
         try:
             qdrant_points = [
@@ -102,7 +104,17 @@ class QdrantVectorStore(VectorStore):
 
             if not qdrant_points:
                 return
-            
+
+            # 用本批第一条向量的维度建集合（与 embedding 模型输出一致）
+            first_vector = qdrant_points[0].vector
+            vector_size = len(first_vector) if first_vector is not None else 0
+            if vector_size <= 0:
+                raise ValueError("向量维度无效，无法创建集合")
+            await self.create_collection(
+                collection_name=collection_name,
+                vector_size=vector_size,
+            )
+
             await self.client.upsert(
                 collection_name=collection_name,
                 points=qdrant_points,
@@ -200,6 +212,19 @@ class QdrantVectorStore(VectorStore):
             raise ValueError(f"文档 ID 无效: {document_id}")
 
         try:
+            # 集合尚不存在：视为无向量可删（重试前清理、空 Qdrant 常见）
+            collections = await self.client.get_collections()
+            exists = any(
+                c.name == collection_name for c in collections.collections
+            )
+            if not exists:
+                logger.info(
+                    "删除向量跳过：集合不存在 collection=%s document_id=%s",
+                    collection_name,
+                    document_id,
+                )
+                return
+
             # 使用 Payload Filter 定位指定文档的所有向量
             await self.client.delete(
                 collection_name=collection_name,
