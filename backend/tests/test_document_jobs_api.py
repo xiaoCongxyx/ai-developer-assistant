@@ -56,8 +56,24 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
     def test_job_stats(self):
         # llen 会被调两次（pending + dead）；用 side_effect 区分
         self.redis_client.llen.side_effect = [3, 1]
+        self.redis_client.get.return_value = "1"
 
         response = self.client.get("/document-jobs/stats")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"pending": 3, "dead": 1})
+        self.assertEqual(
+            response.json(),
+            {"pending": 3, "dead": 1, "worker": "ok"},
+        )
+
+    def test_job_stats_worker_stale(self):
+        self.redis_client.llen.side_effect = [0, 0]
+        self.redis_client.get.return_value = None
+
+        response = self.client.get("/document-jobs/stats")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"pending": 0, "dead": 0, "worker": "stale"},
+        )
