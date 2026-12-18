@@ -1,0 +1,46 @@
+"""死信重放 HTTP 接口：用依赖覆盖，不连真实 Redis/DB。"""
+
+import unittest
+from unittest.mock import MagicMock
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_current_user, get_redis_client
+from app.api.document_jobs import router as document_jobs_router
+from app.models.user import User
+
+
+class TestDocumentJobsReplayApi(unittest.TestCase):
+    def setUp(self):
+        self.app = FastAPI()
+        self.app.include_router(document_jobs_router)
+        self.redis_client = MagicMock()
+        fake_user = MagicMock(spec=User)
+
+        self.app.dependency_overrides[get_redis_client] = lambda: self.redis_client
+        self.app.dependency_overrides[get_current_user] = lambda: fake_user
+        self.client = TestClient(self.app)
+
+    def tearDown(self):
+        self.app.dependency_overrides.clear()
+
+    def test_replay_returns_document_id(self):
+        self.redis_client.rpop.return_value = "11"
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"document_id": 11, "status": "replayed"},
+        )
+        self.redis_client.lpush.assert_called_once()
+
+    def test_replay_empty_returns_404(self):
+        self.redis_client.rpop.return_value = None
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("死信", response.json()["detail"])

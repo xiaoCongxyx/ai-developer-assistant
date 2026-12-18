@@ -12,6 +12,7 @@ from app.api.chat import (
 from app.api.prompt import router as prompt_router
 from app.api.knowledge_base import router as knowledge_base_router
 from app.api.document import router as document_router
+from app.api.document_jobs import router as document_jobs_router
 from app.api.tools import router as tools_router
 from app.api.settings import router as settings_router
 from app.api.health import router as health_router
@@ -71,6 +72,7 @@ app.include_router(chat_router)
 app.include_router(prompt_router)
 app.include_router(knowledge_base_router)
 app.include_router(document_router)
+app.include_router(document_jobs_router)
 app.include_router(tools_router)
 app.include_router(settings_router)
 app.include_router(health_router)
