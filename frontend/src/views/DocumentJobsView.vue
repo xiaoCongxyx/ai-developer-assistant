@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getDocumentJobStats,
@@ -17,6 +17,7 @@ const stats = ref<DocumentJobStats | null>(null)
 const items = ref<DeadLetterItem[]>([])
 const loading = ref(false)
 const acting = ref(false)
+const autoRefresh = ref(true)
 
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -135,9 +136,14 @@ async function onRemoveRow(row: DeadLetterItem) {
   }
 }
 
+watch(autoRefresh, (enabled) => {
+  if (enabled) startAutoRefresh()
+  else stopAutoRefresh()
+})
+
 onMounted(() => {
   void refresh()
-  startAutoRefresh()
+  if (autoRefresh.value) startAutoRefresh()
 })
 
 onUnmounted(stopAutoRefresh)
@@ -148,10 +154,17 @@ onUnmounted(stopAutoRefresh)
     <div class="page-header">
       <div class="header-left">
         <h2>队列运维</h2>
-        <p>文档处理主队列 / 死信 / worker 心跳（需登录；每 10 秒自动刷新）</p>
+        <p>
+          文档处理主队列 / 死信 / worker 心跳（需登录
+          <template v-if="autoRefresh">；每 10 秒自动刷新</template>）
+        </p>
       </div>
       <div class="actions">
-        <el-button :loading="loading" @click="refresh">刷新</el-button>
+        <div class="auto-refresh">
+          <span>自动刷新</span>
+          <el-switch v-model="autoRefresh" />
+        </div>
+        <el-button :loading="loading" @click="refresh()">刷新</el-button>
         <el-button type="primary" :loading="acting" @click="onReplay">重放一条</el-button>
         <el-button type="warning" :loading="acting" @click="onPurgeMissing">清理幽灵</el-button>
       </div>
@@ -251,7 +264,17 @@ onUnmounted(stopAutoRefresh)
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.auto-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 .stats-row {
