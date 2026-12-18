@@ -127,6 +127,32 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
     @patch("app.api.document_jobs.list_documents_by_ids")
+    def test_purge_missing_only_removes_ghosts(
+        self,
+        mock_list_docs: MagicMock,
+    ):
+        self.redis_client.lrange.return_value = ["9", "8"]
+        found = MagicMock()
+        found.id = 9
+        mock_list_docs.return_value = [found]
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.post(
+            "/document-jobs/dead-letter/purge-missing?limit=50"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["purged_count"], 1)
+        self.assertEqual(
+            body["purged"],
+            [{"document_id": 8, "removed": 1}],
+        )
+        # 只对幽灵 id=8 调用 LREM
+        self.redis_client.lrem.assert_called_once()
+        self.assertEqual(self.redis_client.lrem.call_args.args[2], "8")
+
+    @patch("app.api.document_jobs.list_documents_by_ids")
     def test_dead_letter_stats_with_items(
         self,
         mock_list_docs: MagicMock,

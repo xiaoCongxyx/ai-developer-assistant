@@ -134,6 +134,33 @@ async def replay_dead_letter_api(
     return {"document_id": document_id, "status": "replayed"}
 
 
+@router.post(
+    "/dead-letter/purge-missing",
+    summary="批量清理死信中的幽灵 document_id",
+)
+async def purge_missing_dead_letter(
+    redis_client: Redis = Depends(get_redis_client),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict:
+    """
+    只清理 DB 已不存在的 id；仍存在的保留给 replay。
+
+    路由必须在 /dead-letter/{document_id} 之前注册，避免被当成路径参数。
+    """
+    ids = list_document_dead_letter_ids(redis_client, limit=limit)
+    existing = {d.id for d in list_documents_by_ids(db, ids)}
+    purged: list[dict] = []
+    for document_id in ids:
+        if document_id in existing:
+            continue
+        removed = remove_document_dead_letter(redis_client, document_id)
+        if removed:
+            purged.append({"document_id": document_id, "removed": removed})
+    return {"purged": purged, "purged_count": len(purged)}
+
+
 @router.delete(
     "/dead-letter/{document_id}",
     summary="从死信移除指定文档 id",
