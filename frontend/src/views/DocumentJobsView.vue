@@ -200,6 +200,22 @@ onUnmounted(stopAutoRefresh)
       </div>
     </div>
 
+    <div v-if="stats && stats.worker_ids.length" class="worker-ids">
+      <span class="worker-ids__label">在线实例</span>
+      <el-tag
+        v-for="id in stats.worker_ids"
+        :key="id"
+        size="small"
+        type="info"
+        class="worker-ids__tag"
+      >
+        {{ id }}
+      </el-tag>
+    </div>
+    <div v-else-if="stats && stats.worker === 'stale'" class="worker-ids muted">
+      当前无在线 worker 心跳
+    </div>
+
     <el-table :data="items" v-loading="loading" empty-text="死信为空" class="dead-table">
       <el-table-column prop="document_id" label="文档 ID" width="100" />
       <el-table-column prop="name" label="名称" min-width="140">
@@ -314,6 +330,20 @@ onUnmounted(stopAutoRefresh)
 
 .stat-value.is-stale {
   color: var(--el-color-danger);
+}
+
+.worker-ids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.worker-ids__label {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-right: 4px;
 }
 
 .dead-table {
