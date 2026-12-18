@@ -34,4 +34,4 @@ jobs:
 
       # 只跑不依赖本机 Qdrant/LLM 的用例；检索集成测试另议。
       - name: Unit tests
-        run: python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit -v
+        run: python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit tests.test_job_queue -v

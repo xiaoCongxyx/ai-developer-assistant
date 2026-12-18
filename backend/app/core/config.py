@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     LOGIN_FAIL_LIMIT: int = 5
     LOGIN_FAIL_WINDOW_SECONDS: int = 60
 
+    # 文档处理任务队列 key
+    DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
+
     # 逗号分隔的 CORS 白名单；换环境只改环境变量，不改 main.py。
     CORS_ORIGINS: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"

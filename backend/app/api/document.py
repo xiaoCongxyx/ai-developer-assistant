@@ -5,7 +5,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from redis import Redis
+
+from app.api.deps import get_current_user, get_db, get_redis_client
 from app.models.user import User
 from app.schemas.document import (
     DocumentCreate,
@@ -29,9 +31,9 @@ from app.core.file import (
 
 from app.services.file_storage import get_storage_path, save_upload_file
 from app.services.document_indexer import DocumentIndexer
-from app.tasks.document_tasks import process_document_task
 from app.dependencies.indexer import get_document_indexer
 from app.core.config import settings
+from app.core.job_queue import consume_one_document_job, enqueue_document_job
 from app.models.document import Document
 
 logger = logging.getLogger(__name__)
@@ -275,11 +277,15 @@ async def upload_document_api(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    redis_client: Redis = Depends(get_redis_client),
     _user: User = Depends(get_current_user),
 ):
     """
     上传文档并触发解析→分块→向量化→索引
     任何一步失败自动清理已写入文件，保证一致性
+
+    处理任务先入 Redis 队列，再由 BackgroundTasks 消费一个任务
+   （下一步再拆独立 worker）。
 
     UploadFile 是 FastAPI 处理文件上传的核心类型。
     File(...) 表示：
@@ -388,11 +394,9 @@ async def upload_document_api(
     try:
         document = create_document(db, data=document)
 
-        # await process_document(db, document, indexer)
-        background_tasks.add_task(
-            process_document_task,
-            document.id
-        )
+        # 先入队，再让 BackgroundTasks 从队列取一个执行。
+        enqueue_document_job(redis_client, document.id)
+        background_tasks.add_task(consume_one_document_job, redis_client)
 
         db.refresh(document)
 
@@ -422,6 +426,7 @@ async def retry_document_api(
     document_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    redis_client: Redis = Depends(get_redis_client),
     _user: User = Depends(get_current_user),
 ):
     """
@@ -431,7 +436,7 @@ async def retry_document_api(
     1. 校验文档是否属于当前知识库
     2. 重置文档状态为 pending
     3. 清除错误信息
-    4. 提交后台处理任务
+    4. 入队并由 BackgroundTasks 消费（后续拆独立 worker）
 
     写操作需要登录。
     """
@@ -458,10 +463,8 @@ async def retry_document_api(
             detail=str(error),
         ) from error
     
-    # 3. 提交后台任务
-    background_tasks.add_task(
-        process_document_task,
-        document.id
-    )
+    # 3. 入队并消费一个任务
+    enqueue_document_job(redis_client, document.id)
+    background_tasks.add_task(consume_one_document_job, redis_client)
 
     return document
