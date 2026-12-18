@@ -66,7 +66,12 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json(),
-            {"pending": 3, "dead": 1, "worker": "ok"},
+            {
+                "pending": 3,
+                "dead": 1,
+                "worker": "ok",
+                "worker_count": 1,
+            },
         )
 
     def test_job_stats_worker_stale(self):
@@ -78,5 +83,10 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json(),
-            {"pending": 0, "dead": 0, "worker": "stale"},
+            {
+                "pending": 0,
+                "dead": 0,
+                "worker": "stale",
+                "worker_count": 0,
+            },
         )

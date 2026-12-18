@@ -131,18 +131,23 @@ def document_worker_heartbeat_alive_self(
     return bool(redis_client.get(_worker_heartbeat_key(wid)))
 
 
-def document_worker_heartbeat_alive(redis_client: Redis) -> bool:
+def count_document_worker_heartbeats(redis_client: Redis) -> int:
     """
-    是否至少有一个 worker 近期有心跳（给 /ready、stats 用）。
+    当前仍有心跳的 worker 实例数（SCAN 前缀计数）。
 
-    用 SCAN 匹配前缀，避免 KEYS 阻塞；小项目实例数很少，可接受。
+    解决什么：多副本时不只看 ok/stale，还看有几台在线。
     """
     pattern = f"{settings.DOCUMENT_WORKER_HEARTBEAT_KEY}:*"
+    total = 0
     cursor = 0
     while True:
         cursor, keys = redis_client.scan(cursor=cursor, match=pattern, count=50)
-        if keys:
-            return True
+        total += len(keys)
         if cursor == 0:
-            return False
+            return total
+
+
+def document_worker_heartbeat_alive(redis_client: Redis) -> bool:
+    """是否至少有一个 worker 近期有心跳（给 /ready、stats 用）。"""
+    return count_document_worker_heartbeats(redis_client) > 0
 

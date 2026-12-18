@@ -10,7 +10,7 @@ from app.core.database import SessionLocal
 from app.core.job_queue import (
     count_document_dead_letter,
     count_document_job,
-    document_worker_heartbeat_alive,
+    count_document_worker_heartbeats,
 )
 
 router = APIRouter(tags=["health"])
@@ -91,14 +91,12 @@ async def ready(
         checks["redis"] = "ok"
         # 软指标：不参与 all_ok / 503。积压大 ≠ API 不可用。
         try:
+            worker_count = count_document_worker_heartbeats(redis_client)
             queue = {
                 "pending": count_document_job(redis_client),
                 "dead": count_document_dead_letter(redis_client),
-                "worker": (
-                    "ok"
-                    if document_worker_heartbeat_alive(redis_client)
-                    else "stale"
-                ),
+                "worker": "ok" if worker_count > 0 else "stale",
+                "worker_count": worker_count,
             }
         except Exception as exc:
             queue = {"error": str(exc)}

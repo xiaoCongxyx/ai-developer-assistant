@@ -57,7 +57,12 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         self.assertTrue(body["success"])
         self.assertEqual(
             body["queue"],
-            {"pending": 2, "dead": 1, "worker": "ok"},
+            {
+                "pending": 2,
+                "dead": 1,
+                "worker": "ok",
+                "worker_count": 1,
+            },
         )
         # checks 里不应出现 queue 键（软指标与依赖探针分开）
         self.assertNotIn("queue", body["checks"])
@@ -90,3 +95,4 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         body = response.json()
         self.assertTrue(body["success"])
         self.assertEqual(body["queue"]["worker"], "stale")
+        self.assertEqual(body["queue"]["worker_count"], 0)
