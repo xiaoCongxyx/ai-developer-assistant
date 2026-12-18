@@ -33,5 +33,17 @@ jobs:
         run: pip install -r requirements.txt
 
       # 只跑不依赖本机 Qdrant/LLM 的用例；检索集成测试另议。
+      # 队列 / 死信 / Redis 超时 / upsert 建集合等回归点一并纳入门禁。
       - name: Unit tests
-        run: python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit tests.test_job_queue -v
+        run: >
+          python -m unittest
+          tests.test_tool_calling
+          tests.test_search_scope
+          tests.test_login_rate_limit
+          tests.test_job_queue
+          tests.test_document_jobs_api
+          tests.test_ready_queue
+          tests.test_document_status
+          tests.test_redis_client_socket_timeout
+          tests.test_qdrant_upsert_ensures_collection
+          -v
