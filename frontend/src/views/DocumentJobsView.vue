@@ -230,7 +230,15 @@ onUnmounted(stopAutoRefresh)
       <el-table-column prop="document_id" label="文档 ID" width="100" />
       <el-table-column prop="name" label="名称" min-width="140">
         <template #default="{ row }">
-          {{ row.missing ? '—' : row.name }}
+          <template v-if="row.missing">—</template>
+          <router-link
+            v-else-if="row.knowledge_base_id"
+            class="kb-link"
+            :to="`/knowledge/${row.knowledge_base_id}`"
+          >
+            {{ row.name }}
+          </router-link>
+          <span v-else>{{ row.name }}</span>
         </template>
       </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
@@ -368,6 +376,15 @@ onUnmounted(stopAutoRefresh)
 
 .muted {
   color: var(--el-text-color-placeholder);
+}
+
+.kb-link {
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+
+.kb-link:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 900px) {
