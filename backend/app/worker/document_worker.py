@@ -15,6 +15,7 @@ import signal
 from app.core.job_queue import (
     blocking_dequeue_document_job,
     enqueue_document_dead_letter,
+    touch_document_worker_heartbeat,
 )
 from app.core.redis_client import get_redis
 from app.tasks.document_tasks import process_document_task
@@ -42,6 +43,11 @@ async def run_forever() -> None:
     logger.info("document_worker_started")
     try:
         while not _should_stop:
+            # 每次循环刷新心跳；BRPOP 最长约 5s，TTL 默认 30s 足够覆盖空等。
+            await asyncio.to_thread(
+                touch_document_worker_heartbeat,
+                redis_client,
+            )
             # brpop 在线程里跑，避免阻塞事件循环（redis-py 默认同步客户端）。
             job_id = await asyncio.to_thread(
                 blocking_dequeue_document_job,

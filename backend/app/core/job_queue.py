@@ -97,3 +97,20 @@ def count_document_job(redis_client: Redis) -> int:
     key = settings.DOCUMENT_JOB_QUEUE_KEY
     return int(redis_client.llen(key) or 0)
 
+
+def touch_document_worker_heartbeat(redis_client: Redis) -> None:
+    """
+    worker 存活时刷新心跳。
+
+    SET + EX：key 在 TTL 内存在即表示近期还在跑。
+    """
+    key = settings.DOCUMENT_WORKER_HEARTBEAT_KEY
+    ttl = settings.DOCUMENT_WORKER_HEARTBEAT_TTL_SECONDS
+    redis_client.set(key, "1", ex=ttl)
+
+
+def document_worker_heartbeat_alive(redis_client: Redis) -> bool:
+    """心跳 key 是否仍存在（未过期）。"""
+    key = settings.DOCUMENT_WORKER_HEARTBEAT_KEY
+    return bool(redis_client.get(key))
+

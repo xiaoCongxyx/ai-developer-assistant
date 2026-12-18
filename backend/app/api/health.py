@@ -10,6 +10,7 @@ from app.core.database import SessionLocal
 from app.core.job_queue import (
     count_document_dead_letter,
     count_document_job,
+    document_worker_heartbeat_alive,
 )
 
 router = APIRouter(tags=["health"])
@@ -40,7 +41,8 @@ async def ready(
     当前检查包含数据库、Qdrant、LLM、Redis。
     任一项失败返回 503，表示暂时不要把流量切过来。
 
-    另附 queue（pending/dead）为软指标：积压再大也不单独导致 503。
+    另附 queue（pending/dead/worker）为软指标：积压或 worker stale
+    都不单独导致 503。
     """
     checks: dict[str, str] = {}
     queue: dict[str, int | str] = {}
@@ -92,6 +94,11 @@ async def ready(
             queue = {
                 "pending": count_document_job(redis_client),
                 "dead": count_document_dead_letter(redis_client),
+                "worker": (
+                    "ok"
+                    if document_worker_heartbeat_alive(redis_client)
+                    else "stale"
+                ),
             }
         except Exception as exc:
             queue = {"error": str(exc)}

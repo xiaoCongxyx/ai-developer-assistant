@@ -42,7 +42,7 @@ docker compose up -d --build
 |---|---|
 | 前端 | http://127.0.0.1:8080 |
 | API | http://127.0.0.1:8000 |
-| 就绪检查 | http://127.0.0.1:8000/ready （含 queue 软指标 pending/dead，积压不单独 503） |
+| 就绪检查 | http://127.0.0.1:8000/ready （queue：pending/dead/worker；积压或 worker stale 不单独 503） |
 | document-worker | 消费 Redis 文档队列（无对外端口） |
 
 常用：

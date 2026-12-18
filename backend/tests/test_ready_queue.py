@@ -18,6 +18,8 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         self.redis.ping.return_value = True
         # pending 然后 dead
         self.redis.llen.side_effect = [2, 1]
+        # 默认心跳存在 → worker ok
+        self.redis.get.return_value = "1"
         self.app.dependency_overrides[get_redis_client] = lambda: self.redis
         self.client = TestClient(self.app)
 
@@ -50,6 +52,38 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertTrue(body["success"])
-        self.assertEqual(body["queue"], {"pending": 2, "dead": 1})
+        self.assertEqual(
+            body["queue"],
+            {"pending": 2, "dead": 1, "worker": "ok"},
+        )
         # checks 里不应出现 queue 键（软指标与依赖探针分开）
         self.assertNotIn("queue", body["checks"])
+
+    @patch("app.api.health.SessionLocal")
+    @patch("app.api.health.AsyncQdrantClient")
+    @patch("app.api.health.AsyncOpenAI")
+    def test_ready_worker_stale_still_success(
+        self,
+        mock_openai_cls: MagicMock,
+        mock_qdrant_cls: MagicMock,
+        mock_session_local: MagicMock,
+    ):
+        mock_session_local.return_value = MagicMock()
+        qdrant = MagicMock()
+        qdrant.get_collections = AsyncMock(return_value=None)
+        qdrant.close = AsyncMock()
+        mock_qdrant_cls.return_value = qdrant
+        llm = MagicMock()
+        llm.models.list = AsyncMock(return_value=None)
+        llm.close = AsyncMock()
+        mock_openai_cls.return_value = llm
+
+        self.redis.get.return_value = None
+        self.redis.llen.side_effect = [0, 0]
+
+        response = self.client.get("/ready")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["queue"]["worker"], "stale")
