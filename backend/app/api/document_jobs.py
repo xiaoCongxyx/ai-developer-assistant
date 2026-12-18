@@ -7,7 +7,7 @@ from app.api.deps import get_current_user, get_redis_client
 from app.core.job_queue import (
     count_document_dead_letter,
     count_document_job,
-    count_document_worker_heartbeats,
+    list_document_worker_ids,
     replay_document_dead_letter,
 )
 from app.models.user import User
@@ -27,15 +27,17 @@ async def get_document_job_stats(
     _user: User = Depends(get_current_user),
 ) -> dict:
     """
-    解决什么：一眼看到待处理、失败积压，以及有几台 worker 在跳心跳。
-    pending = 主队列；dead = 死信；worker / worker_count 与 /ready 同源。
+    解决什么：一眼看到待处理、失败积压，以及哪些 worker 实例在跳心跳。
+    pending / dead / worker / worker_count / worker_ids 与 /ready 同源。
     """
-    worker_count = count_document_worker_heartbeats(redis_client)
+    worker_ids = list_document_worker_ids(redis_client)
+    worker_count = len(worker_ids)
     return {
         "pending": count_document_job(redis_client),
         "dead": count_document_dead_letter(redis_client),
         "worker": "ok" if worker_count > 0 else "stale",
         "worker_count": worker_count,
+        "worker_ids": worker_ids,
     }
 
 

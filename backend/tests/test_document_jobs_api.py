@@ -71,6 +71,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
                 "dead": 1,
                 "worker": "ok",
                 "worker_count": 1,
+                "worker_ids": ["test"],
             },
         )
 
@@ -88,5 +89,6 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
                 "dead": 0,
                 "worker": "stale",
                 "worker_count": 0,
+                "worker_ids": [],
             },
         )

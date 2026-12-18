@@ -22,7 +22,7 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         self.redis.scan.return_value = (
             0,
             ["document:worker:heartbeat:test"],
-        )
+        )  # list_document_worker_ids → ["test"]
         self.app.dependency_overrides[get_redis_client] = lambda: self.redis
         self.client = TestClient(self.app)
 
@@ -62,6 +62,7 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
                 "dead": 1,
                 "worker": "ok",
                 "worker_count": 1,
+                "worker_ids": ["test"],
             },
         )
         # checks 里不应出现 queue 键（软指标与依赖探针分开）
@@ -96,3 +97,4 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         self.assertTrue(body["success"])
         self.assertEqual(body["queue"]["worker"], "stale")
         self.assertEqual(body["queue"]["worker_count"], 0)
+        self.assertEqual(body["queue"]["worker_ids"], [])

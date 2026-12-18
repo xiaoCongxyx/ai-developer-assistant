@@ -12,6 +12,7 @@ from app.core.job_queue import (
     document_worker_heartbeat_alive_self,
     enqueue_document_dead_letter,
     enqueue_document_job,
+    list_document_worker_ids,
     replay_document_dead_letter,
     touch_document_worker_heartbeat,
 )
@@ -112,6 +113,17 @@ class TestDocumentJobQueue(unittest.TestCase):
             return_value="test-worker",
         ):
             self.assertFalse(document_worker_heartbeat_alive_self(redis_client))
+
+    def test_list_worker_ids_sorted(self):
+        redis_client = MagicMock()
+        redis_client.scan.return_value = (
+            0,
+            [
+                "document:worker:heartbeat:b",
+                "document:worker:heartbeat:a",
+            ],
+        )
+        self.assertEqual(list_document_worker_ids(redis_client), ["a", "b"])
 
     def test_count_worker_heartbeats(self):
         redis_client = MagicMock()

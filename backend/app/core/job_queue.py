@@ -131,20 +131,30 @@ def document_worker_heartbeat_alive_self(
     return bool(redis_client.get(_worker_heartbeat_key(wid)))
 
 
-def count_document_worker_heartbeats(redis_client: Redis) -> int:
+def list_document_worker_ids(redis_client: Redis) -> list[str]:
     """
-    当前仍有心跳的 worker 实例数（SCAN 前缀计数）。
+    当前仍有心跳的 worker 实例 ID 列表。
 
-    解决什么：多副本时不只看 ok/stale，还看有几台在线。
+    key 形如 document:worker:heartbeat:{id}，取前缀后的后缀。
+    解决什么：排障时对照 compose / 日志里的 worker_id。
     """
-    pattern = f"{settings.DOCUMENT_WORKER_HEARTBEAT_KEY}:*"
-    total = 0
+    prefix = f"{settings.DOCUMENT_WORKER_HEARTBEAT_KEY}:"
+    pattern = f"{prefix}*"
+    ids: list[str] = []
     cursor = 0
     while True:
         cursor, keys = redis_client.scan(cursor=cursor, match=pattern, count=50)
-        total += len(keys)
+        for raw in keys:
+            key = raw.decode() if isinstance(raw, bytes) else str(raw)
+            if key.startswith(prefix):
+                ids.append(key[len(prefix) :])
         if cursor == 0:
-            return total
+            return sorted(ids)
+
+
+def count_document_worker_heartbeats(redis_client: Redis) -> int:
+    """当前仍有心跳的 worker 实例数（与 list 同源）。"""
+    return len(list_document_worker_ids(redis_client))
 
 
 def document_worker_heartbeat_alive(redis_client: Redis) -> bool:
