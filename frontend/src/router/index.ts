@@ -51,6 +51,12 @@ const router = createRouter({
           path: 'settings',
           name: 'Settings',
           component: () => import('@/views/SettingsView.vue')
+        },
+
+        {
+          path: 'document-jobs',
+          name: 'DocumentJobs',
+          component: () => import('@/views/DocumentJobsView.vue')
         }
       ]
     },

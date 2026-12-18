@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { ChatDotRound, DocumentAdd, Reading, Platform, Setting } from '@element-plus/icons-vue'
+import { ChatDotRound, DocumentAdd, Reading, Platform, Setting, List } from '@element-plus/icons-vue'
 import ConversationList from '../sidebar/ConversationList.vue'
 
 const route = useRoute()
@@ -14,6 +14,7 @@ const defaultActive = computed(() => {
   if (path.startsWith('/prompt/')) return '/prompt'
   if (path.startsWith('/agent/')) return '/agent'
   if (path.startsWith('/settings/')) return '/settings'
+  if (path.startsWith('/document-jobs')) return '/document-jobs'
   return path
 })
 
@@ -37,6 +38,11 @@ const menus = [
     path: '/agent',
     title: '智能体',
     icon: Platform,
+  },
+  {
+    path: '/document-jobs',
+    title: '队列运维',
+    icon: List,
   },
   {
     path: '/settings',

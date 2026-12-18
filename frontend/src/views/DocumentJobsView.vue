@@ -1,0 +1,210 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import {
+  getDocumentJobStats,
+  getDeadLetter,
+  replayDeadLetter,
+  purgeMissingDeadLetter,
+  type DocumentJobStats,
+  type DeadLetterItem,
+} from '@/api/documentJobs'
+
+const stats = ref<DocumentJobStats | null>(null)
+const items = ref<DeadLetterItem[]>([])
+const loading = ref(false)
+const acting = ref(false)
+
+function errorDetail(error: unknown): string {
+  const detail = (error as { response?: { data?: { detail?: string } } })?.response
+    ?.data?.detail
+  return typeof detail === 'string' ? detail : ''
+}
+
+async function refresh() {
+  loading.value = true
+  try {
+    stats.value = await getDocumentJobStats()
+    const dead = await getDeadLetter(50)
+    items.value = dead.items
+  } catch (error) {
+    console.error(error)
+    ElMessage.error(errorDetail(error) || '加载队列状态失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function onReplay() {
+  acting.value = true
+  try {
+    const res = await replayDeadLetter()
+    ElMessage.success(`已重放文档 ${res.document_id}`)
+    await refresh()
+  } catch (error) {
+    console.error(error)
+    ElMessage.error(errorDetail(error) || '重放失败')
+  } finally {
+    acting.value = false
+  }
+}
+
+async function onPurgeMissing() {
+  acting.value = true
+  try {
+    const res = await purgeMissingDeadLetter(50)
+    ElMessage.success(`已清理 ${res.purged_count} 条幽灵项`)
+    await refresh()
+  } catch (error) {
+    console.error(error)
+    ElMessage.error(errorDetail(error) || '清理失败')
+  } finally {
+    acting.value = false
+  }
+}
+
+onMounted(refresh)
+</script>
+
+<template>
+  <div class="document-jobs-view">
+    <div class="page-header">
+      <div class="header-left">
+        <h2>队列运维</h2>
+        <p>文档处理主队列 / 死信 / worker 心跳（需登录）</p>
+      </div>
+      <div class="actions">
+        <el-button :loading="loading" @click="refresh">刷新</el-button>
+        <el-button type="primary" :loading="acting" @click="onReplay">重放一条</el-button>
+        <el-button type="warning" :loading="acting" @click="onPurgeMissing">清理幽灵</el-button>
+      </div>
+    </div>
+
+    <div v-if="stats" class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">待处理 pending</div>
+        <div class="stat-value">{{ stats.pending }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">死信 dead</div>
+        <div class="stat-value">{{ stats.dead }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">worker</div>
+        <div class="stat-value" :class="{ 'is-stale': stats.worker === 'stale' }">
+          {{ stats.worker }}
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">在线实例</div>
+        <div class="stat-value">{{ stats.worker_count }}</div>
+      </div>
+    </div>
+
+    <el-table :data="items" v-loading="loading" empty-text="死信为空" class="dead-table">
+      <el-table-column prop="document_id" label="文档 ID" width="100" />
+      <el-table-column prop="name" label="名称" min-width="140">
+        <template #default="{ row }">
+          {{ row.missing ? '—' : row.name }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          {{ row.missing ? '—' : row.status }}
+        </template>
+      </el-table-column>
+      <el-table-column label="幽灵" width="80">
+        <template #default="{ row }">
+          <el-tag :type="row.missing ? 'danger' : 'success'" size="small">
+            {{ row.missing ? '是' : '否' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="error_message" label="错误" min-width="180" show-overflow-tooltip />
+    </el-table>
+  </div>
+</template>
+
+<style scoped>
+.document-jobs-view {
+  height: 100%;
+  padding: 24px 28px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--el-bg-color-page);
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.header-left h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.header-left p {
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  padding: 14px 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-bg-color);
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 8px;
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.stat-value.is-stale {
+  color: var(--el-color-danger);
+}
+
+.dead-table {
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>
