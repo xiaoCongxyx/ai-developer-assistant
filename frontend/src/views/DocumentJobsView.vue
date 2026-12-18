@@ -26,6 +26,7 @@ const items = ref<DeadLetterItem[]>([])
 const loading = ref(false)
 const acting = ref(false)
 const autoRefresh = ref(readAutoRefreshPreference())
+const lastRefreshedAt = ref<Date | null>(null)
 
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -33,6 +34,10 @@ function errorDetail(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: string } } })?.response
     ?.data?.detail
   return typeof detail === 'string' ? detail : ''
+}
+
+function formatTime(date: Date): string {
+  return date.toLocaleTimeString('zh-CN', { hour12: false })
 }
 
 async function confirmAction(message: string, title: string): Promise<boolean> {
@@ -56,6 +61,8 @@ async function refresh(options?: { silent?: boolean }) {
     stats.value = await getDocumentJobStats()
     const dead = await getDeadLetter(50)
     items.value = dead.items
+    // 仅成功时更新，避免失败后显示假新鲜时间
+    lastRefreshedAt.value = new Date()
   } catch (error) {
     console.error(error)
     // 定时静默刷新失败不弹 Toast，避免刷屏
@@ -169,6 +176,9 @@ onUnmounted(stopAutoRefresh)
         </p>
       </div>
       <div class="actions">
+        <span v-if="lastRefreshedAt" class="last-refreshed">
+          上次刷新 {{ formatTime(lastRefreshedAt) }}
+        </span>
         <div class="auto-refresh">
           <span>自动刷新</span>
           <el-switch v-model="autoRefresh" />
@@ -291,6 +301,12 @@ onUnmounted(stopAutoRefresh)
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.last-refreshed {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-right: 4px;
 }
 
 .auto-refresh {
