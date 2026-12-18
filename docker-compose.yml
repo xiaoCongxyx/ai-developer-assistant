@@ -108,7 +108,7 @@ services:
           "CMD",
           "python",
           "-c",
-          "from app.core.redis_client import get_redis; from app.core.job_queue import document_worker_heartbeat_alive; r=get_redis(); ok=document_worker_heartbeat_alive(r); r.close(); raise SystemExit(0 if ok else 1)",
+          "from app.core.redis_client import get_redis; from app.core.job_queue import document_worker_heartbeat_alive_self; r=get_redis(); ok=document_worker_heartbeat_alive_self(r); r.close(); raise SystemExit(0 if ok else 1)",
         ]
       interval: 10s
       timeout: 5s

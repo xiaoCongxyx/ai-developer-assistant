@@ -35,9 +35,11 @@ class Settings(BaseSettings):
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
     DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"
 
-    # document-worker 心跳：定期 SET，过期则视为 worker 不在线
+    # document-worker 心跳：前缀 + 实例 ID；定期 SET，过期则该实例不在线
     DOCUMENT_WORKER_HEARTBEAT_KEY: str = "document:worker:heartbeat"
     DOCUMENT_WORKER_HEARTBEAT_TTL_SECONDS: int = 30
+    # 空则用 hostname（Compose 里通常是容器 ID）；本机多进程可手动区分
+    DOCUMENT_WORKER_ID: str = ""
 
     # 逗号分隔的 CORS 白名单；换环境只改环境变量，不改 main.py。
     CORS_ORIGINS: str = (

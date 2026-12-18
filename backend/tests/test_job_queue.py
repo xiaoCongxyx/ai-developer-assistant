@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from app.core.job_queue import (
     blocking_dequeue_document_job,
@@ -8,6 +8,7 @@ from app.core.job_queue import (
     dequeue_document_dead_letter,
     dequeue_document_job,
     document_worker_heartbeat_alive,
+    document_worker_heartbeat_alive_self,
     enqueue_document_dead_letter,
     enqueue_document_job,
     replay_document_dead_letter,
@@ -85,16 +86,39 @@ class TestDocumentJobQueue(unittest.TestCase):
 
     def test_touch_worker_heartbeat_sets_ttl(self):
         redis_client = MagicMock()
-        touch_document_worker_heartbeat(redis_client)
+        with patch(
+            "app.core.job_queue.get_document_worker_id",
+            return_value="test-worker",
+        ):
+            touch_document_worker_heartbeat(redis_client)
         redis_client.set.assert_called_once()
-        kwargs = redis_client.set.call_args.kwargs
-        self.assertIn("ex", kwargs)
-        self.assertEqual(redis_client.set.call_args.args[1], "1")
+        args = redis_client.set.call_args.args
+        self.assertTrue(args[0].endswith(":test-worker"))
+        self.assertEqual(args[1], "1")
+        self.assertIn("ex", redis_client.set.call_args.kwargs)
 
-    def test_worker_heartbeat_alive(self):
+    def test_worker_heartbeat_alive_self(self):
         redis_client = MagicMock()
         redis_client.get.return_value = "1"
-        self.assertTrue(document_worker_heartbeat_alive(redis_client))
+        with patch(
+            "app.core.job_queue.get_document_worker_id",
+            return_value="test-worker",
+        ):
+            self.assertTrue(document_worker_heartbeat_alive_self(redis_client))
         redis_client.get.return_value = None
+        with patch(
+            "app.core.job_queue.get_document_worker_id",
+            return_value="test-worker",
+        ):
+            self.assertFalse(document_worker_heartbeat_alive_self(redis_client))
+
+    def test_worker_heartbeat_alive_any(self):
+        redis_client = MagicMock()
+        redis_client.scan.return_value = (
+            0,
+            ["document:worker:heartbeat:a"],
+        )
+        self.assertTrue(document_worker_heartbeat_alive(redis_client))
+        redis_client.scan.return_value = (0, [])
         self.assertFalse(document_worker_heartbeat_alive(redis_client))
 

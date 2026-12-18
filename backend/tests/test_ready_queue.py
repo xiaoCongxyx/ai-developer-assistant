@@ -18,8 +18,11 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         self.redis.ping.return_value = True
         # pending 然后 dead
         self.redis.llen.side_effect = [2, 1]
-        # 默认心跳存在 → worker ok
-        self.redis.get.return_value = "1"
+        # 默认至少有一个实例心跳 → worker ok（alive_any 用 SCAN）
+        self.redis.scan.return_value = (
+            0,
+            ["document:worker:heartbeat:test"],
+        )
         self.app.dependency_overrides[get_redis_client] = lambda: self.redis
         self.client = TestClient(self.app)
 
@@ -78,7 +81,7 @@ class TestReadyQueueSoftMetric(unittest.TestCase):
         llm.close = AsyncMock()
         mock_openai_cls.return_value = llm
 
-        self.redis.get.return_value = None
+        self.redis.scan.return_value = (0, [])
         self.redis.llen.side_effect = [0, 0]
 
         response = self.client.get("/ready")

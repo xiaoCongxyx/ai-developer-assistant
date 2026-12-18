@@ -1,4 +1,5 @@
 import logging
+import socket
 
 from redis import Redis
 
@@ -98,19 +99,50 @@ def count_document_job(redis_client: Redis) -> int:
     return int(redis_client.llen(key) or 0)
 
 
-def touch_document_worker_heartbeat(redis_client: Redis) -> None:
+def get_document_worker_id() -> str:
     """
-    worker 存活时刷新心跳。
+    实例 ID：默认主机名（Compose 里通常是容器 ID 前缀）。
+    也可用环境变量 DOCUMENT_WORKER_ID 覆盖，便于本机多进程调试。
+    """
+    return settings.DOCUMENT_WORKER_ID or socket.gethostname()
 
-    SET + EX：key 在 TTL 内存在即表示近期还在跑。
-    """
-    key = settings.DOCUMENT_WORKER_HEARTBEAT_KEY
+
+def _worker_heartbeat_key(worker_id: str) -> str:
+    return f"{settings.DOCUMENT_WORKER_HEARTBEAT_KEY}:{worker_id}"
+
+
+def touch_document_worker_heartbeat(
+    redis_client: Redis,
+    worker_id: str | None = None,
+) -> None:
+    """本实例刷新自己的心跳 key（SET + EX）。"""
+    wid = worker_id or get_document_worker_id()
+    key = _worker_heartbeat_key(wid)
     ttl = settings.DOCUMENT_WORKER_HEARTBEAT_TTL_SECONDS
     redis_client.set(key, "1", ex=ttl)
 
 
+def document_worker_heartbeat_alive_self(
+    redis_client: Redis,
+    worker_id: str | None = None,
+) -> bool:
+    """本实例心跳是否仍在（给容器 healthcheck 用）。"""
+    wid = worker_id or get_document_worker_id()
+    return bool(redis_client.get(_worker_heartbeat_key(wid)))
+
+
 def document_worker_heartbeat_alive(redis_client: Redis) -> bool:
-    """心跳 key 是否仍存在（未过期）。"""
-    key = settings.DOCUMENT_WORKER_HEARTBEAT_KEY
-    return bool(redis_client.get(key))
+    """
+    是否至少有一个 worker 近期有心跳（给 /ready、stats 用）。
+
+    用 SCAN 匹配前缀，避免 KEYS 阻塞；小项目实例数很少，可接受。
+    """
+    pattern = f"{settings.DOCUMENT_WORKER_HEARTBEAT_KEY}:*"
+    cursor = 0
+    while True:
+        cursor, keys = redis_client.scan(cursor=cursor, match=pattern, count=50)
+        if keys:
+            return True
+        if cursor == 0:
+            return False
 

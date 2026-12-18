@@ -56,7 +56,10 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
     def test_job_stats(self):
         # llen 会被调两次（pending + dead）；用 side_effect 区分
         self.redis_client.llen.side_effect = [3, 1]
-        self.redis_client.get.return_value = "1"
+        self.redis_client.scan.return_value = (
+            0,
+            ["document:worker:heartbeat:test"],
+        )
 
         response = self.client.get("/document-jobs/stats")
 
@@ -68,7 +71,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
     def test_job_stats_worker_stale(self):
         self.redis_client.llen.side_effect = [0, 0]
-        self.redis_client.get.return_value = None
+        self.redis_client.scan.return_value = (0, [])
 
         response = self.client.get("/document-jobs/stats")
 
