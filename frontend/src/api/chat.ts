@@ -1,4 +1,5 @@
 import request from "@/utils/request"
+import { getAccessToken } from "@/utils/authToken"
 
 // 前端真正传给后端的消息，不需要携带 id、createdAt、loading 等 UI 信息。
 // 这些属于前端状态，而不是 LLM 对话数据。
@@ -25,28 +26,47 @@ export const sendChatMessage = (data: ChatRequest): Promise<ChatResponse> => {
   return request.post('/chat', data)
 }
 
+function chatApiBaseUrl(): string {
+  // 与 axios request 一致：构建期注入，缺省回落本机 API
+  return import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+}
 
-// 流式聊天
+// 流式聊天：fetch 不走 axios 拦截器，必须手动带 Bearer，否则后端 401。
 export const streamChatMessage = async (
   data: ChatRequest, onChunk: (chunk: string) => void, signal?: AbortSignal
 ) => {
+  const token = getAccessToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Request-ID': crypto.randomUUID(),
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
   const response = await fetch(
-    'http://127.0.0.1:8000/chat/stream',
+    `${chatApiBaseUrl()}/chat/stream`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers,
       body: JSON.stringify(data),
       signal
     },
   )
 
-  if(!response.ok) {
-    throw new Error(`HTTP ERROR: ${response.status}`)
+  if (!response.ok) {
+    // 尽量带上后端 detail，方便区分 401/429/5xx
+    let detail = ''
+    try {
+      const errBody = await response.json()
+      if (typeof errBody?.detail === 'string') detail = errBody.detail
+    } catch {
+      // 非 JSON 响应忽略
+    }
+    throw new Error(detail || `HTTP ERROR: ${response.status}`)
   }
 
-  if(!response.body) {
+  if (!response.body) {
     throw new Error('ReadableStream 不存在')
   }
 
@@ -54,15 +74,15 @@ export const streamChatMessage = async (
   const decoder = new TextDecoder('utf-8')
 
   try {
-    while(true) {
+    while (true) {
       const { done, value } = await reader.read()
-      if(done) break;
-  
-      const chunk = decoder.decode(value, {stream: true})
+      if (done) break
+
+      const chunk = decoder.decode(value, { stream: true })
       onChunk(chunk)
     }
   } catch (error) {
     reader.releaseLock()
+    throw error
   }
-
 }

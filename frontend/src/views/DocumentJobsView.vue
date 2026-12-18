@@ -168,22 +168,27 @@ onUnmounted(stopAutoRefresh)
 <template>
   <div class="document-jobs-view">
     <div class="page-header">
-      <div class="header-left">
-        <h2>队列运维</h2>
-        <p>
-          文档处理主队列 / 死信 / worker 心跳（需登录
-          <template v-if="autoRefresh">；每 10 秒自动刷新</template>）
-        </p>
-      </div>
-      <div class="actions">
-        <span v-if="lastRefreshedAt" class="last-refreshed">
-          上次刷新 {{ formatTime(lastRefreshedAt) }}
-        </span>
-        <div class="auto-refresh">
-          <span>自动刷新</span>
-          <el-switch v-model="autoRefresh" />
+      <div class="page-header__top">
+        <div class="header-left">
+          <h2>队列运维</h2>
+          <p>
+            文档处理主队列 / 死信 / worker 心跳（需登录
+            <template v-if="autoRefresh">；每 10 秒自动刷新</template>）
+          </p>
         </div>
-        <el-button :loading="loading" @click="refresh()">刷新</el-button>
+        <div class="header-meta">
+          <span v-if="lastRefreshedAt" class="last-refreshed">
+            上次刷新 {{ formatTime(lastRefreshedAt) }}
+          </span>
+          <div class="auto-refresh">
+            <span>自动刷新</span>
+            <el-switch v-model="autoRefresh" />
+          </div>
+          <el-button :loading="loading" @click="refresh()">刷新</el-button>
+        </div>
+      </div>
+      <!-- 写操作单独一行，避免与 meta 挤在同一 flex 行里换行错位 -->
+      <div class="header-actions">
         <el-button type="primary" :loading="acting" @click="onReplay">重放一条</el-button>
         <el-button type="warning" :loading="acting" @click="onPurgeMissing">清理幽灵</el-button>
       </div>
@@ -283,12 +288,23 @@ onUnmounted(stopAutoRefresh)
 
 .page-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 12px;
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.page-header__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header-left {
+  min-width: 0;
+  flex: 1;
 }
 
 .header-left h2 {
@@ -304,24 +320,32 @@ onUnmounted(stopAutoRefresh)
   font-size: 14px;
 }
 
-.actions {
+.header-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .last-refreshed {
   font-size: 13px;
   color: var(--el-text-color-secondary);
-  margin-right: 4px;
 }
 
 .auto-refresh {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-right: 4px;
   font-size: 13px;
   color: var(--el-text-color-secondary);
 }
@@ -388,9 +412,14 @@ onUnmounted(stopAutoRefresh)
 }
 
 @media (max-width: 900px) {
-  .page-header {
+  .page-header__top {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+  }
+
+  .header-meta,
+  .header-actions {
+    justify-content: flex-start;
   }
 
   .stats-row {

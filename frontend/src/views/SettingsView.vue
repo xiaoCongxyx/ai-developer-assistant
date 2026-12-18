@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { getReady, type ReadyResponse } from '@/api/health'
 import { getPublicSettings, type PublicSettings } from '@/api/settings'
 
@@ -10,6 +10,19 @@ const loadError = ref('')
 const ready = ref<ReadyResponse | null>(null)
 const readyError = ref('')
 const readyLoading = ref(false)
+
+/** 软指标告警：不代表 /ready 失败，只提示去运维页处理 */
+const queueWarning = computed(() => {
+  const q = ready.value?.queue
+  if (!q || q.error) return ''
+  if (q.worker === 'stale') {
+    return '文档 worker 心跳已过期（stale），请检查 document-worker 是否在跑。'
+  }
+  if ((q.dead ?? 0) > 0) {
+    return `死信积压 ${q.dead} 条，可前往队列运维重放或清理。`
+  }
+  return ''
+})
 
 const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'llm_model', label: '对话模型', hint: '聊天与工具调用使用的模型名' },
@@ -120,6 +133,14 @@ onMounted(async () => {
       </dl>
 
       <div v-if="ready.queue" class="queue-soft">
+        <el-alert
+          v-if="queueWarning"
+          class="queue-soft__alert"
+          :title="queueWarning"
+          type="warning"
+          show-icon
+          :closable="false"
+        />
         <div class="queue-soft__title">queue（软指标，不单独导致 503）</div>
         <template v-if="ready.queue.error">
           <code class="is-error">{{ ready.queue.error }}</code>
@@ -278,6 +299,10 @@ onMounted(async () => {
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.queue-soft__alert {
+  margin-bottom: 12px;
 }
 
 .queue-soft__title {
