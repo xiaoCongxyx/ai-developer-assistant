@@ -92,11 +92,15 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
     def test_dead_letter_stats(self):
         self.redis_client.llen.return_value = 2
+        self.redis_client.lrange.return_value = ["9", "8"]
 
         response = self.client.get("/document-jobs/dead-letter")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"count": 2})
+        self.assertEqual(
+            response.json(),
+            {"count": 2, "document_ids": [9, 8]},
+        )
 
     def test_job_stats(self):
         # llen 会被调两次（pending + dead）；用 side_effect 区分

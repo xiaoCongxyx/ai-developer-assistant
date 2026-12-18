@@ -89,6 +89,22 @@ def count_document_dead_letter(redis_client: Redis) -> int:
     return int(redis_client.llen(key) or 0)
 
 
+def list_document_dead_letter_ids(
+    redis_client: Redis,
+    limit: int = 50,
+) -> list[int]:
+    """
+    只读列出死信中的 document_id（不弹出）。
+
+    LRANGE 0..limit-1；与 LPUSH 配合时，下标 0 是较新进入死信的。
+    """
+    if limit <= 0:
+        return []
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    raw_list = redis_client.lrange(key, 0, limit - 1) or []
+    return [int(raw) for raw in raw_list]
+
+
 def count_document_job(redis_client: Redis) -> int:
     """
     返回主队列当前长度（待 worker 消费的积压）。

@@ -1,6 +1,6 @@
 """文档任务队列运维接口（死信重放等）。与按知识库的 Document CRUD 分开。"""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from redis import Redis
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.core.job_queue import (
     dequeue_document_dead_letter,
     enqueue_document_dead_letter,
     enqueue_document_job,
+    list_document_dead_letter_ids,
     list_document_worker_ids,
 )
 from app.models.user import User
@@ -47,14 +48,21 @@ async def get_document_job_stats(
 
 @router.get(
     "/dead-letter",
-    summary="查看死信队列长度",
+    summary="查看死信积压与 id 列表",
 )
 async def get_dead_letter_stats(
     redis_client: Redis = Depends(get_redis_client),
     _user: User = Depends(get_current_user),
+    limit: int = Query(50, ge=1, le=200),
 ) -> dict:
-    """只读：返回 dead 队列条数，不改队列内容。"""
-    return {"count": count_document_dead_letter(redis_client)}
+    """只读：条数 + 最多 limit 条 document_id，不弹出。"""
+    return {
+        "count": count_document_dead_letter(redis_client),
+        "document_ids": list_document_dead_letter_ids(
+            redis_client,
+            limit=limit,
+        ),
+    }
 
 
 @router.post(

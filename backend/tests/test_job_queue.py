@@ -12,6 +12,7 @@ from app.core.job_queue import (
     document_worker_heartbeat_alive_self,
     enqueue_document_dead_letter,
     enqueue_document_job,
+    list_document_dead_letter_ids,
     list_document_worker_ids,
     replay_document_dead_letter,
     touch_document_worker_heartbeat,
@@ -80,6 +81,19 @@ class TestDocumentJobQueue(unittest.TestCase):
         redis_client = MagicMock()
         redis_client.llen.return_value = 4
         self.assertEqual(count_document_dead_letter(redis_client), 4)
+
+    def test_list_dead_letter_ids(self):
+        redis_client = MagicMock()
+        redis_client.lrange.return_value = ["9", "8"]
+        self.assertEqual(
+            list_document_dead_letter_ids(redis_client, limit=50),
+            [9, 8],
+        )
+        redis_client.lrange.assert_called_once_with(
+            redis_client.lrange.call_args.args[0],
+            0,
+            49,
+        )
 
     def test_count_document_job(self):
         redis_client = MagicMock()
