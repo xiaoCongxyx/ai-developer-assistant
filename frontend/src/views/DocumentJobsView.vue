@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getDocumentJobStats,
   getDeadLetter,
@@ -22,6 +22,20 @@ function errorDetail(error: unknown): string {
   return typeof detail === 'string' ? detail : ''
 }
 
+async function confirmAction(message: string, title: string): Promise<boolean> {
+  try {
+    await ElMessageBox.confirm(message, title, {
+      type: 'warning',
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+    })
+    return true
+  } catch {
+    // 用户取消：不弹错误 Toast
+    return false
+  }
+}
+
 async function refresh() {
   loading.value = true
   try {
@@ -37,6 +51,12 @@ async function refresh() {
 }
 
 async function onReplay() {
+  const ok = await confirmAction(
+    '将从死信取出一条：重置文档为 pending 并入主队列，是否继续？',
+    '重放一条',
+  )
+  if (!ok) return
+
   acting.value = true
   try {
     const res = await replayDeadLetter()
@@ -51,6 +71,12 @@ async function onReplay() {
 }
 
 async function onPurgeMissing() {
+  const ok = await confirmAction(
+    '将批量清除当前列表中 DB 已不存在的死信项，是否继续？',
+    '清理幽灵',
+  )
+  if (!ok) return
+
   acting.value = true
   try {
     const res = await purgeMissingDeadLetter(50)
@@ -66,6 +92,12 @@ async function onPurgeMissing() {
 
 async function onRemoveRow(row: DeadLetterItem) {
   if (!row.missing) return
+  const ok = await confirmAction(
+    `确定从死信清除文档 ${row.document_id}？`,
+    '清除幽灵项',
+  )
+  if (!ok) return
+
   acting.value = true
   try {
     const res = await removeDeadLetterItem(row.document_id)
