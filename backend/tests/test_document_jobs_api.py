@@ -44,3 +44,11 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertIn("死信", response.json()["detail"])
+
+    def test_dead_letter_stats(self):
+        self.redis_client.llen.return_value = 2
+
+        response = self.client.get("/document-jobs/dead-letter")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"count": 2})

@@ -76,3 +76,14 @@ def replay_document_dead_letter(redis_client: Redis) -> int | None:
     logger.info("document_job_dead_letter_replayed document_id=%s", document_id)
     return document_id
 
+
+def count_document_dead_letter(redis_client: Redis) -> int:
+    """
+    返回死信队列当前长度。
+
+    解决什么：运维/前端先看积压再决定是否 replay。
+    用 LLEN：O(1) 读长度，不弹出元素。
+    """
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    return int(redis_client.llen(key) or 0)
+

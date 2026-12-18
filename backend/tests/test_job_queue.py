@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 
 from app.core.job_queue import (
     blocking_dequeue_document_job,
+    count_document_dead_letter,
     dequeue_document_dead_letter,
     dequeue_document_job,
     enqueue_document_dead_letter,
@@ -68,4 +69,9 @@ class TestDocumentJobQueue(unittest.TestCase):
         redis_client.rpop.return_value = None
         self.assertIsNone(replay_document_dead_letter(redis_client))
         redis_client.lpush.assert_not_called()
+
+    def test_count_dead_letter(self):
+        redis_client = MagicMock()
+        redis_client.llen.return_value = 4
+        self.assertEqual(count_document_dead_letter(redis_client), 4)
 

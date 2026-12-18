@@ -4,13 +4,28 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from redis import Redis
 
 from app.api.deps import get_current_user, get_redis_client
-from app.core.job_queue import replay_document_dead_letter
+from app.core.job_queue import (
+    count_document_dead_letter,
+    replay_document_dead_letter,
+)
 from app.models.user import User
 
 router = APIRouter(
     prefix="/document-jobs",
     tags=["DocumentJobs"],
 )
+
+
+@router.get(
+    "/dead-letter",
+    summary="查看死信队列长度",
+)
+async def get_dead_letter_stats(
+    redis_client: Redis = Depends(get_redis_client),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """只读：返回 dead 队列条数，不改队列内容。"""
+    return {"count": count_document_dead_letter(redis_client)}
 
 
 @router.post(
