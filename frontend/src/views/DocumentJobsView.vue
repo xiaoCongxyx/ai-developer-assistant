@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getDocumentJobStats,
@@ -11,10 +11,14 @@ import {
   type DeadLetterItem,
 } from '@/api/documentJobs'
 
+const AUTO_REFRESH_MS = 10_000
+
 const stats = ref<DocumentJobStats | null>(null)
 const items = ref<DeadLetterItem[]>([])
 const loading = ref(false)
 const acting = ref(false)
+
+let timer: ReturnType<typeof setInterval> | null = null
 
 function errorDetail(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: string } } })?.response
@@ -36,18 +40,38 @@ async function confirmAction(message: string, title: string): Promise<boolean> {
   }
 }
 
-async function refresh() {
-  loading.value = true
+async function refresh(options?: { silent?: boolean }) {
+  const silent = options?.silent === true
+  if (!silent) loading.value = true
   try {
     stats.value = await getDocumentJobStats()
     const dead = await getDeadLetter(50)
     items.value = dead.items
   } catch (error) {
     console.error(error)
-    ElMessage.error(errorDetail(error) || '加载队列状态失败')
+    // 定时静默刷新失败不弹 Toast，避免刷屏
+    if (!silent) {
+      ElMessage.error(errorDetail(error) || '加载队列状态失败')
+    }
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
+}
+
+function stopAutoRefresh() {
+  if (timer !== null) {
+    clearInterval(timer)
+    timer = null
+  }
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh()
+  timer = setInterval(() => {
+    // 写操作或手动刷新进行中跳过，避免请求堆积与表格闪烁
+    if (acting.value || loading.value) return
+    void refresh({ silent: true })
+  }, AUTO_REFRESH_MS)
 }
 
 async function onReplay() {
@@ -111,7 +135,12 @@ async function onRemoveRow(row: DeadLetterItem) {
   }
 }
 
-onMounted(refresh)
+onMounted(() => {
+  void refresh()
+  startAutoRefresh()
+})
+
+onUnmounted(stopAutoRefresh)
 </script>
 
 <template>
@@ -119,7 +148,7 @@ onMounted(refresh)
     <div class="page-header">
       <div class="header-left">
         <h2>队列运维</h2>
-        <p>文档处理主队列 / 死信 / worker 心跳（需登录）</p>
+        <p>文档处理主队列 / 死信 / worker 心跳（需登录；每 10 秒自动刷新）</p>
       </div>
       <div class="actions">
         <el-button :loading="loading" @click="refresh">刷新</el-button>
