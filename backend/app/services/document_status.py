@@ -16,8 +16,13 @@ class DocumentStatusTransition:
              processing
              ↙    ↘
         completed   failed
-           ↑         ↑
-        (重处理)    (重试→pending)
+           │         │
+           └────┬────┘
+                ↓
+             pending   （死信重放 / 人工重试 / 重处理）
+
+    processing → pending：worker 异常进死信时可能仍停在 processing，
+    必须允许拉回 pending，否则 HTTP replay 会 400。
     """
 
     # 状态转换规则：当前状态 → 可转入的目标状态集合
@@ -30,12 +35,15 @@ class DocumentStatusTransition:
         },
         DocumentStatus.PROCESSING: {
             DocumentStatus.COMPLETED,
-            DocumentStatus.FAILED
+            DocumentStatus.FAILED,
+            DocumentStatus.PENDING,  # 卡死/死信恢复
         },
         DocumentStatus.FAILED: {
             DocumentStatus.PENDING,  # 重试：回到待处理队列
         },
-        DocumentStatus.COMPLETED: set()
+        DocumentStatus.COMPLETED: {
+            DocumentStatus.PENDING,  # 重处理
+        },
     }
 
     @classmethod

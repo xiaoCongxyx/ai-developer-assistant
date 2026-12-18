@@ -162,8 +162,12 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     if (error instanceof DOMException && error.name === 'AbortError') return
 
     console.error(error)
-    // 错误提示处理
-    chatStore.replaceLoadingMessage('服务器连接失败，请稍后重试。')
+    // 优先展示后端/流式层抛出的具体原因（如未登录），再回落通用文案
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : '服务器连接失败，请稍后重试。'
+    chatStore.replaceLoadingMessage(message)
   } finally {
     chatStore.setLoading(false)
     abortController = null

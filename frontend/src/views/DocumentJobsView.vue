@@ -91,6 +91,11 @@ function startAutoRefresh() {
 }
 
 async function onReplay() {
+  if ((stats.value?.dead ?? 0) <= 0 && items.value.length === 0) {
+    ElMessage.warning('死信队列为空，没有可重放的任务')
+    return
+  }
+
   const ok = await confirmAction(
     '将从死信取出一条：重置文档为 pending 并入主队列，是否继续？',
     '重放一条',
@@ -104,7 +109,14 @@ async function onReplay() {
     await refresh()
   } catch (error) {
     console.error(error)
-    ElMessage.error(errorDetail(error) || '重放失败')
+    const detail = errorDetail(error) || '重放失败'
+    // 空队列用 warning，避免当成系统崩溃
+    if (detail.includes('死信队列为空')) {
+      ElMessage.warning(detail)
+    } else {
+      ElMessage.error(detail)
+    }
+    await refresh()
   } finally {
     acting.value = false
   }
@@ -168,27 +180,22 @@ onUnmounted(stopAutoRefresh)
 <template>
   <div class="document-jobs-view">
     <div class="page-header">
-      <div class="page-header__top">
-        <div class="header-left">
-          <h2>队列运维</h2>
-          <p>
-            文档处理主队列 / 死信 / worker 心跳（需登录
-            <template v-if="autoRefresh">；每 10 秒自动刷新</template>）
-          </p>
-        </div>
-        <div class="header-meta">
-          <span v-if="lastRefreshedAt" class="last-refreshed">
-            上次刷新 {{ formatTime(lastRefreshedAt) }}
-          </span>
-          <div class="auto-refresh">
-            <span>自动刷新</span>
-            <el-switch v-model="autoRefresh" />
-          </div>
-          <el-button :loading="loading" @click="refresh()">刷新</el-button>
-        </div>
+      <div class="header-left">
+        <h2>队列运维</h2>
+        <p>
+          文档处理主队列 / 死信 / worker 心跳（需登录
+          <template v-if="autoRefresh">；每 10 秒自动刷新</template>）
+        </p>
       </div>
-      <!-- 写操作单独一行，避免与 meta 挤在同一 flex 行里换行错位 -->
-      <div class="header-actions">
+      <div class="header-toolbar">
+        <span v-if="lastRefreshedAt" class="last-refreshed">
+          上次刷新 {{ formatTime(lastRefreshedAt) }}
+        </span>
+        <div class="auto-refresh">
+          <span>自动刷新</span>
+          <el-switch v-model="autoRefresh" />
+        </div>
+        <el-button :loading="loading" @click="refresh()">刷新</el-button>
         <el-button type="primary" :loading="acting" @click="onReplay">重放一条</el-button>
         <el-button type="warning" :loading="acting" @click="onPurgeMissing">清理幽灵</el-button>
       </div>
@@ -288,23 +295,17 @@ onUnmounted(stopAutoRefresh)
 
 .page-header {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.page-header__top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .header-left {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .header-left h2 {
@@ -318,28 +319,25 @@ onUnmounted(stopAutoRefresh)
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.header-meta {
+/* 单行工具条：不换行，避免按钮落成两排错位 */
+.header-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  flex-shrink: 0;
-}
-
-.header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  flex: 0 0 auto;
 }
 
 .last-refreshed {
   font-size: 13px;
   color: var(--el-text-color-secondary);
+  white-space: nowrap;
 }
 
 .auto-refresh {
@@ -348,6 +346,7 @@ onUnmounted(stopAutoRefresh)
   gap: 8px;
   font-size: 13px;
   color: var(--el-text-color-secondary);
+  white-space: nowrap;
 }
 
 .stats-row {
@@ -411,15 +410,16 @@ onUnmounted(stopAutoRefresh)
   text-decoration: underline;
 }
 
-@media (max-width: 900px) {
-  .page-header__top {
-    flex-direction: column;
-    align-items: stretch;
+@media (max-width: 1100px) {
+  .page-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
   }
 
-  .header-meta,
-  .header-actions {
+  .header-toolbar {
+    width: 100%;
     justify-content: flex-start;
+    overflow-x: auto;
   }
 
   .stats-row {
