@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from redis import Redis
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, get_redis_client
 from app.core.rate_limit import (
     clear_login_failures,
     ensure_login_not_blocked,
     record_login_failure,
 )
-from app.core.redis_client import get_redis
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
 from app.schemas.auth import (
@@ -54,33 +54,33 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(data: LoginRequest, db: Session = Depends(get_db)):
+def login(
+    data: LoginRequest, 
+    db: Session = Depends(get_db), 
+    redis_client: Redis = Depends(get_redis_client),
+):
     """
     用户名密码登录。
 
     校验失败统一返回 401，避免泄露「用户存不存在」。
     同一用户名短时间失败过多返回 429（Redis 计数；Redis 异常时放行）。
     """
-    redis_client = get_redis()
-    try:
-        ensure_login_not_blocked(redis_client, data.username)
+    ensure_login_not_blocked(redis_client, data.username)
 
-        user = db.execute(
-            select(User).where(User.username == data.username)
-        ).scalar_one_or_none()
+    user = db.execute(
+        select(User).where(User.username == data.username)
+    ).scalar_one_or_none()
 
-        if user is None or not verify_password(data.password, user.password_hash):
-            record_login_failure(redis_client, data.username)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="用户名或密码错误",
-            )
+    if user is None or not verify_password(data.password, user.password_hash):
+        record_login_failure(redis_client, data.username)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="用户名或密码错误",
+        )
 
-        clear_login_failures(redis_client, data.username)
-        token = create_access_token(subject=str(user.id))
-        return TokenResponse(access_token=token)
-    finally:
-        redis_client.close()
+    clear_login_failures(redis_client, data.username)
+    token = create_access_token(subject=str(user.id))
+    return TokenResponse(access_token=token)
 
 
 @router.get("/me", response_model=UserResponse)
