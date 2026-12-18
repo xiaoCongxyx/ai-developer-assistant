@@ -49,6 +49,15 @@ class TestDocumentJobQueue(unittest.TestCase):
         redis_client.brpop.return_value = None
         self.assertIsNone(blocking_dequeue_document_job(redis_client, 5))
 
+    def test_blocking_dequeue_redis_timeout_returns_none(self):
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+
+        redis_client = MagicMock()
+        redis_client.brpop.side_effect = RedisTimeoutError(
+            "Timeout reading from socket"
+        )
+        self.assertIsNone(blocking_dequeue_document_job(redis_client, 5))
+
     def test_enqueue_dead_letter(self):
         redis_client = MagicMock()
         enqueue_document_dead_letter(redis_client, 3)

@@ -2,6 +2,7 @@ import logging
 import socket
 
 from redis import Redis
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.core.config import settings
 
@@ -33,9 +34,20 @@ def blocking_dequeue_document_job(
 
     必须与 LPUSH 配对用 BRPOP（从右侧取），才能保持 FIFO。
     timeout 内无任务返回 None，便于 worker 响应停止信号。
+
+    读超时（socket_timeout 与 BRPOP 竞态、网络抖动）也视为空轮询，
+    避免 worker 进程因未捕获异常退出。ConnectionError 仍上抛，
+    让进程重启比假装空转更安全。
     """
     key = settings.DOCUMENT_JOB_QUEUE_KEY
-    item = redis_client.brpop(key, timeout=timeout_seconds)
+    try:
+        item = redis_client.brpop(key, timeout=timeout_seconds)
+    except RedisTimeoutError:
+        logger.warning(
+            "document_job_brpop_socket_timeout timeout_seconds=%s",
+            timeout_seconds,
+        )
+        return None
     if item is None:
         return None
     _, raw = item
