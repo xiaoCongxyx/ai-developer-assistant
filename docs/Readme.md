@@ -100,7 +100,7 @@ curl -s -X POST http://127.0.0.1:8000/document-jobs/dead-letter/replay \
   -H "Authorization: Bearer <token>"
 ```
 
-`GET /stats` 返回 `pending` / `dead` / `worker` / `worker_count` / `worker_ids`（与 `/ready` 的 queue 同源）；`POST` 一次重放一条，空死信返回 404。只搬队列，不改文档 DB 状态。
+`GET /stats` 返回 `pending` / `dead` / `worker` / `worker_count` / `worker_ids`（与 `/ready` 的 queue 同源）。`POST .../replay` 会先重置文档为 pending，再入主队列；文档不存在或状态不允许时把 id 塞回死信并返回 4xx。
 
 **排障：本机启 API 报无法连接数据库**
 

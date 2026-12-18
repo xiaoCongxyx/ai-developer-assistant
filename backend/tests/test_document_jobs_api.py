@@ -1,12 +1,12 @@
 """死信重放 HTTP 接口：用依赖覆盖，不连真实 Redis/DB。"""
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_current_user, get_redis_client
+from app.api.deps import get_current_user, get_db, get_redis_client
 from app.api.document_jobs import router as document_jobs_router
 from app.models.user import User
 
@@ -16,17 +16,26 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.app = FastAPI()
         self.app.include_router(document_jobs_router)
         self.redis_client = MagicMock()
+        self.db = MagicMock()
         fake_user = MagicMock(spec=User)
 
         self.app.dependency_overrides[get_redis_client] = lambda: self.redis_client
         self.app.dependency_overrides[get_current_user] = lambda: fake_user
+        self.app.dependency_overrides[get_db] = lambda: self.db
         self.client = TestClient(self.app)
 
     def tearDown(self):
         self.app.dependency_overrides.clear()
 
-    def test_replay_returns_document_id(self):
+    @patch("app.api.document_jobs.retry_document")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_resets_status_and_enqueues(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_retry: MagicMock,
+    ):
         self.redis_client.rpop.return_value = "11"
+        mock_get_by_id.return_value = MagicMock(id=11)
 
         response = self.client.post("/document-jobs/dead-letter/replay")
 
@@ -35,6 +44,8 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
             response.json(),
             {"document_id": 11, "status": "replayed"},
         )
+        mock_retry.assert_called_once()
+        # 入主队列一次（不再把 id 写回死信）
         self.redis_client.lpush.assert_called_once()
 
     def test_replay_empty_returns_404(self):
@@ -44,6 +55,40 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
         self.assertIn("死信", response.json()["detail"])
+
+    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
+    def test_replay_missing_document_returns_to_dead(
+        self,
+        _mock_get_by_id: MagicMock,
+    ):
+        self.redis_client.rpop.return_value = "99"
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("文档不存在", response.json()["detail"])
+        # 塞回死信
+        self.redis_client.lpush.assert_called_once()
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "99")
+
+    @patch(
+        "app.api.document_jobs.retry_document",
+        side_effect=ValueError("当前状态不允许重试"),
+    )
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_invalid_status_returns_to_dead(
+        self,
+        mock_get_by_id: MagicMock,
+        _mock_retry: MagicMock,
+    ):
+        self.redis_client.rpop.return_value = "11"
+        mock_get_by_id.return_value = MagicMock(id=11)
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 400)
+        self.redis_client.lpush.assert_called_once()
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
 
     def test_dead_letter_stats(self):
         self.redis_client.llen.return_value = 2

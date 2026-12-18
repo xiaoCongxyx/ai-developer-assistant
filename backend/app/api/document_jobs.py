@@ -2,15 +2,19 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from redis import Redis
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_redis_client
+from app.api.deps import get_current_user, get_db, get_redis_client
 from app.core.job_queue import (
     count_document_dead_letter,
     count_document_job,
+    dequeue_document_dead_letter,
+    enqueue_document_dead_letter,
+    enqueue_document_job,
     list_document_worker_ids,
-    replay_document_dead_letter,
 )
 from app.models.user import User
+from app.services.document import get_document_by_id, retry_document
 
 router = APIRouter(
     prefix="/document-jobs",
@@ -55,20 +59,41 @@ async def get_dead_letter_stats(
 
 @router.post(
     "/dead-letter/replay",
-    summary="从死信重放一条任务到主队列",
+    summary="死信重放：重置状态并入主队列",
 )
 async def replay_dead_letter_api(
     redis_client: Redis = Depends(get_redis_client),
+    db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> dict:
     """
-    解决什么：失败进 DLQ 后，可通过 HTTP 可控地再入主队列。
-    边界：只搬队列 ID，不改文档 DB 状态；空死信返回 404。
+    从死信弹出一条：重置文档为 pending 后入主队列。
+
+    文档不存在或状态不允许时，把 id 塞回死信并返回 4xx，避免静默丢任务。
     """
-    document_id = replay_document_dead_letter(redis_client)
+    document_id = dequeue_document_dead_letter(redis_client)
     if document_id is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="死信队列为空",
         )
+
+    document = get_document_by_id(db, document_id)
+    if document is None:
+        enqueue_document_dead_letter(redis_client, document_id)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="文档不存在",
+        )
+
+    try:
+        retry_document(db=db, document=document)
+    except ValueError as error:
+        enqueue_document_dead_letter(redis_client, document_id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+    enqueue_document_job(redis_client, document_id)
     return {"document_id": document_id, "status": "replayed"}

@@ -95,17 +95,21 @@ def get_document(db: Session, knowledge_base_id: int, document_id: int) -> Docum
     )
 
     return result.scalar_one_or_none()
-# def get_document(db: Session, document_id: int) -> Document | None:
-#     """
-#     根据 documnet_id 查询 Document
-#     """
 
-#     result = db.execute(
-#         select(Document)
-#         .where(Document.id == document_id)
-#     )
 
-#     return result.scalar_one_or_none()
+def get_document_by_id(db: Session, document_id: int) -> Document | None:
+    """
+    仅按 document_id 查询（死信重放等跨知识库运维场景）。
+
+    与 get_document 不同：不做 knowledge_base 归属校验。
+    嵌套业务路由仍应优先用 get_document，防越权。
+    """
+    if document_id <= 0:
+        return None
+    return db.execute(
+        select(Document).where(Document.id == document_id)
+    ).scalar_one_or_none()
+
 
 def retry_document(db: Session, document: Document) -> Document:
     """
