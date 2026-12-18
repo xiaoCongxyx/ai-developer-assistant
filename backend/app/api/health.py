@@ -7,6 +7,10 @@ from sqlalchemy import text
 from app.api.deps import get_redis_client
 from app.core.config import settings
 from app.core.database import SessionLocal
+from app.core.job_queue import (
+    count_document_dead_letter,
+    count_document_job,
+)
 
 router = APIRouter(tags=["health"])
 
@@ -35,8 +39,11 @@ async def ready(
 
     当前检查包含数据库、Qdrant、LLM、Redis。
     任一项失败返回 503，表示暂时不要把流量切过来。
+
+    另附 queue（pending/dead）为软指标：积压再大也不单独导致 503。
     """
     checks: dict[str, str] = {}
+    queue: dict[str, int | str] = {}
 
     try:
         db = SessionLocal()
@@ -80,8 +87,17 @@ async def ready(
     try:
         redis_client.ping()
         checks["redis"] = "ok"
+        # 软指标：不参与 all_ok / 503。积压大 ≠ API 不可用。
+        try:
+            queue = {
+                "pending": count_document_job(redis_client),
+                "dead": count_document_dead_letter(redis_client),
+            }
+        except Exception as exc:
+            queue = {"error": str(exc)}
     except Exception as exc:
         checks["redis"] = f"error: {exc}"
+        queue = {"error": "redis unavailable"}
 
     all_ok = all(value == "ok" for value in checks.values())
     if not all_ok:
@@ -91,4 +107,5 @@ async def ready(
         "success": all_ok,
         "status": "ok" if all_ok else "unavailable",
         "checks": checks,
+        "queue": queue,
     }
