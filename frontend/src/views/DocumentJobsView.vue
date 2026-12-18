@@ -6,6 +6,7 @@ import {
   getDeadLetter,
   replayDeadLetter,
   purgeMissingDeadLetter,
+  removeDeadLetterItem,
   type DocumentJobStats,
   type DeadLetterItem,
 } from '@/api/documentJobs'
@@ -58,6 +59,21 @@ async function onPurgeMissing() {
   } catch (error) {
     console.error(error)
     ElMessage.error(errorDetail(error) || '清理失败')
+  } finally {
+    acting.value = false
+  }
+}
+
+async function onRemoveRow(row: DeadLetterItem) {
+  if (!row.missing) return
+  acting.value = true
+  try {
+    const res = await removeDeadLetterItem(row.document_id)
+    ElMessage.success(`已清除幽灵项 ${res.document_id}`)
+    await refresh()
+  } catch (error) {
+    console.error(error)
+    ElMessage.error(errorDetail(error) || '清除失败')
   } finally {
     acting.value = false
   }
@@ -121,6 +137,20 @@ onMounted(refresh)
         </template>
       </el-table-column>
       <el-table-column prop="error_message" label="错误" min-width="180" show-overflow-tooltip />
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="row.missing"
+            link
+            type="danger"
+            :loading="acting"
+            @click="onRemoveRow(row)"
+          >
+            清除
+          </el-button>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
     </el-table>
   </div>
 </template>
@@ -195,6 +225,10 @@ onMounted(refresh)
 
 .dead-table {
   width: 100%;
+}
+
+.muted {
+  color: var(--el-text-color-placeholder);
 }
 
 @media (max-width: 900px) {
