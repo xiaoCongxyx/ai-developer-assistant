@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     # 默认本机 Redis；未启用时业务仍可先不依赖它。
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # 登录失败限流：窗口内超过次数返回 429。
+    LOGIN_FAIL_LIMIT: int = 5
+    LOGIN_FAIL_WINDOW_SECONDS: int = 60
+
     # 逗号分隔的 CORS 白名单；换环境只改环境变量，不改 main.py。
     CORS_ORIGINS: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"

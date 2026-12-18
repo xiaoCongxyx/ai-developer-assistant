@@ -3,11 +3,10 @@ import logging
 from fastapi import HTTPException, status
 from redis import Redis
 
+from app.core.config import settings
+
 logger = logging.getLogger("app.rate_limit")
 
-# 60 秒内同一用户名失败超过该次数则拒绝。
-LOGIN_FAIL_LIMIT = 5
-LOGIN_FAIL_WINDOW_SECONDS = 60
 
 def _login_fail_key(username: str) -> str:
     """
@@ -25,7 +24,7 @@ def ensure_login_not_blocked(redis_client: Redis, username: str) -> None:
         return
 
     # 如果登录失败次数超过限制，则抛出 429 错误
-    if raw is not None and int(raw) >= LOGIN_FAIL_LIMIT:
+    if raw is not None and int(raw) >= settings.LOGIN_FAIL_LIMIT:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="登录尝试过多，请稍后再试",
@@ -40,7 +39,7 @@ def record_login_failure(redis_client: Redis, username: str) -> None:
         count = redis_client.incr(key) 
         if count == 1:
             # 在窗口首次失败时设置 TTL
-            redis_client.expire(key, LOGIN_FAIL_WINDOW_SECONDS)  
+            redis_client.expire(key, settings.LOGIN_FAIL_WINDOW_SECONDS)  
     except Exception:
         logger.exception("rate_limit_incr_failed username=%s", username)
 
