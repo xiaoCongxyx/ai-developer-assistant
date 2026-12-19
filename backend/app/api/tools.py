@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from redis import Redis
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_redis_client
+from app.core.rate_limit import consume_chat_quota
 from app.models.user import User
 from app.services.chat_service import execute_registered_tool
 from app.services.tools import tool_registry
@@ -80,7 +82,8 @@ class ToolExecuteRequest(BaseModel):
 @router.post("/execute")
 async def execute_tool(
     request: ToolExecuteRequest,
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
+    redis_client: Redis = Depends(get_redis_client),
 ):
     """
     试跑一个已注册工具。
@@ -90,6 +93,9 @@ async def execute_tool(
     检索若带了 knowledge_base_id，直接传给工具；
     不带则搜索全部知识库。这里不做聊天侧的自动注入。
     """
+    # 与 /chat 共用用户配额，避免只刷 Agent 试跑绕过限流
+    consume_chat_quota(redis_client, user.id)
+
     if request.name not in _TRYABLE_TOOLS:
         raise HTTPException(
             status_code=400,
