@@ -65,7 +65,12 @@ export const streamChatMessage = async (
     } catch {
       // 非 JSON 响应忽略
     }
-    throw new Error(detail || `HTTP ERROR: ${response.status}`)
+    // fetch 没有 axios 的 response.status；挂到 Error 上供页面分支（如 429 限流）
+    const err = new Error(detail || `HTTP ERROR: ${response.status}`) as Error & {
+      status?: number
+    }
+    err.status = response.status
+    throw err
   }
 
   if (!response.body) {

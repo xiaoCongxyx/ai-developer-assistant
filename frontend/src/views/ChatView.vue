@@ -6,6 +6,8 @@ import ChatWindow from '@/components/chat/ChatWindow.vue'
 import { useChatStore } from '@/stores/chat'
 import { createMessage } from '@/utils/chat'
 
+import { ElMessage } from 'element-plus'
+
 import { streamChatMessage } from '@/api/chat'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
@@ -165,12 +167,21 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     if (error instanceof DOMException && error.name === 'AbortError') return
 
     console.error(error)
-    // 优先展示后端/流式层抛出的具体原因（如未登录），再回落通用文案
+
+    const status = (error as { status?: number })?.status
+    const backendMessage =
+      error instanceof Error && error.message ? error.message : ''
+
+    // 429：限流，文案与后端对齐；其它错误仍展示具体原因或通用回落
     const message =
-      error instanceof Error && error.message
-        ? error.message
-        : '服务器连接失败，请稍后重试。'
+      status === 429
+        ? backendMessage || '请求过于频繁，请稍后再试'
+        : backendMessage || '服务器连接失败，请稍后重试。'
+
     chatStore.replaceLoadingMessage(message)
+    if (status === 429) {
+      ElMessage.warning(message)
+    }
   } finally {
     chatStore.setLoading(false)
     abortController = null
