@@ -36,3 +36,32 @@ export function formatAxiosApiError(
   }
   return message
 }
+
+/**
+ * 流式 fetch 错误：chat.ts 会把 status / retryAfter / requestId 挂在 Error 上。
+ * 与 formatAxiosApiError 文案契约对齐，但输入形状不同（没有 response 对象）。
+ */
+export function formatFetchApiError(
+  error: unknown,
+  fallback: string,
+): string {
+  const err = error as Error & {
+    status?: number
+    retryAfter?: number
+    requestId?: string
+  }
+  const backendMessage =
+    error instanceof Error && error.message.trim() ? error.message : ''
+
+  let message =
+    err.status === 429
+      ? err.retryAfter
+        ? `${backendMessage || '请求过于频繁'}（请 ${err.retryAfter} 秒后再试）`
+        : backendMessage || '请求过于频繁，请稍后再试'
+      : backendMessage || fallback
+
+  if (err.requestId && !message.includes(err.requestId)) {
+    message = `${message}（request_id: ${err.requestId}）`
+  }
+  return message
+}
