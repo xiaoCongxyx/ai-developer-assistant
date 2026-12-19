@@ -44,6 +44,9 @@ const pendingBacklog = computed(() => {
   return pending >= PENDING_BACKLOG_WARN
 })
 
+/** 死信只要有积压就高亮（没有「少量正常」的说法） */
+const deadBacklog = computed(() => (ready.value?.queue?.dead ?? 0) > 0)
+
 const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'llm_model', label: '对话模型', hint: '聊天与工具调用使用的模型名' },
   { key: 'llm_base_url', label: '模型服务地址', hint: 'OpenAI 兼容接口的 Base URL' },
@@ -218,7 +221,11 @@ onUnmounted(() => {
           </div>
           <div class="settings-row">
             <dt><span class="settings-row__label">dead</span></dt>
-            <dd><code>{{ ready.queue.dead }}</code></dd>
+            <dd>
+              <code :class="{ 'is-error': deadBacklog }">
+                {{ ready.queue.dead }}
+              </code>
+            </dd>
           </div>
           <div class="settings-row">
             <dt><span class="settings-row__label">worker</span></dt>
