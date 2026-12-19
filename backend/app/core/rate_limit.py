@@ -71,9 +71,16 @@ def consume_chat_quota(redis_client: Redis, user_id: int) -> None:
         if count == 1:
             redis_client.expire(key, settings.CHAT_RATE_WINDOW_SECONDS)
         if count > settings.CHAT_RATE_LIMIT:
+            # Retry-After：告诉客户端多久后再试（秒）
+            try:
+                ttl = int(redis_client.ttl(key) or 0)
+            except Exception:
+                ttl = 0
+            retry_after = ttl if ttl > 0 else settings.CHAT_RATE_WINDOW_SECONDS
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="请求过于频繁，请稍后再试",
+                headers={"Retry-After": str(retry_after)},
             )
     except HTTPException:
         raise

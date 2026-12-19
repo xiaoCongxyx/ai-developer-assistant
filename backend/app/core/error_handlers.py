@@ -37,10 +37,13 @@ async def http_exception_handler(
     """
     request_id = getattr(request.state, "request_id", None) or "unknown"
     content = {"detail": exc.detail, "request_id": request_id}
+    # 保留业务抛出的头（如限流 Retry-After），再补上对单用的 X-Request-ID
+    headers = dict(exc.headers or {})
+    headers["X-Request-ID"] = request_id
     return JSONResponse(
         status_code=exc.status_code,
         content=content,
-        headers={"X-Request-ID": request_id},
+        headers=headers,
     )
 
 async def validation_exception_handler(
