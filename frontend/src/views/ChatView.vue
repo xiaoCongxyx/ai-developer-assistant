@@ -222,7 +222,7 @@ const handleSend = async (content: string) => {
   const conversation = chatStore.currentConversation
 
   if (conversation && conversation.title === '新聊天' && conversation.messages.length === 1) {
-    chatStore.updateConversationTitle(generateTitle(content))
+    void chatStore.updateConversationTitle(generateTitle(content))
   }
 
   // 把客户的问题push到消息列表中去

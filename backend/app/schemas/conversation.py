@@ -7,6 +7,10 @@ class ConversationCreate(BaseModel):
     title: str = Field(default="新对话", max_length=200)
 
 
+class ConversationUpdate(BaseModel):
+    title: str = Field(..., max_length=200)
+
+
 class ConversationResponse(BaseModel):
     id: int
     user_id: int

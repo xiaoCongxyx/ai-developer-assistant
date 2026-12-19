@@ -3,6 +3,7 @@ import {
   createConversationApi,
   deleteConversationApi,
   listMessagesApi,
+  renameConversationApi,
 } from "@/api/conversation";
 import { createMessage } from "@/utils/chat";
 import { defineStore } from "pinia";
@@ -174,13 +175,20 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   // 更新会话标题
-  const updateConversationTitle = (title: string) => {
+  const updateConversationTitle = async (title: string) => {
     const conversation = currentConversation.value
 
-    if(!conversation) return
+    if (!conversation) return
 
     conversation.title = title
     conversation.updatedAt = new Date().toISOString()
+
+    if (!conversation.serverId) return
+    try {
+      await renameConversationApi(conversation.serverId, title)
+    } catch (error) {
+      console.error('同步会话标题失败', error)
+    }
   }
 
   // 消息列表增加消息

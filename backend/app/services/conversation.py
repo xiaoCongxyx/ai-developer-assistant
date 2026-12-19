@@ -114,3 +114,19 @@ def delete_conversation(
         raise ValueError("会话不存在或无权访问")
     db.delete(conversation)
     db.commit()
+
+
+def rename_conversation(
+    db: Session,
+    conversation_id: int,
+    user_id: int,
+    title: str,
+) -> Conversation:
+    conversation = get_conversation_for_user(db, conversation_id, user_id)
+    if conversation is None:
+        raise ValueError("会话不存在或无权访问")
+    conversation.title = (title or "新对话").strip()[:200] or "新对话"
+    conversation.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(conversation)
+    return conversation

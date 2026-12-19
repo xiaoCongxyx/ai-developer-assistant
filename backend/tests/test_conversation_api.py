@@ -83,3 +83,21 @@ class TestConversationApi(unittest.TestCase):
         self.assertEqual(response.status_code, 204)
         mock_delete.assert_called_once()
         self.assertEqual(mock_delete.call_args.kwargs["user_id"], 42)
+
+    @patch("app.api.conversation.rename_conversation")
+    def test_rename_uses_jwt_user_id(self, mock_rename: MagicMock):
+        now = datetime.now(timezone.utc)
+        mock_rename.return_value = MagicMock(
+            id=9,
+            user_id=42,
+            title="新标题",
+            created_at=now,
+            updated_at=now,
+        )
+        response = self.client.patch(
+            "/conversations/9",
+            json={"title": "新标题"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["title"], "新标题")
+        self.assertEqual(mock_rename.call_args.kwargs["user_id"], 42)

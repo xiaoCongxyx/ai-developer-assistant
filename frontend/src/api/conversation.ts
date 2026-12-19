@@ -33,3 +33,10 @@ export const listMessagesApi = (conversationId: number) => {
 export const deleteConversationApi = (conversationId: number) => {
   return request.delete(`/conversations/${conversationId}`)
 }
+
+export const renameConversationApi = (conversationId: number, title: string) => {
+  return request.patch<ConversationDto, ConversationDto>(
+    `/conversations/${conversationId}`,
+    { title },
+  )
+}

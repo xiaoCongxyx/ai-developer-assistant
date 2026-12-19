@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.conversation import (
     ConversationCreate,
     ConversationResponse,
+    ConversationUpdate,
     MessageCreate,
     MessageResponse,
 )
@@ -21,6 +22,7 @@ from app.services.conversation import (
     delete_conversation,
     list_conversations,
     list_messages,
+    rename_conversation,
 )
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -98,6 +100,27 @@ def delete_conversation_api(
             db,
             conversation_id=conversation_id,
             user_id=user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch("/{conversation_id}", response_model=ConversationResponse)
+def rename_conversation_api(
+    conversation_id: int,
+    data: ConversationUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        return rename_conversation(
+            db,
+            conversation_id=conversation_id,
+            user_id=user.id,
+            title=data.title,
         )
     except ValueError as exc:
         raise HTTPException(
