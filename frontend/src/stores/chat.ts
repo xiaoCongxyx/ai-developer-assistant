@@ -2,6 +2,7 @@ import type { Message, Conversation } from "@/types/chat";
 import {
   createConversationApi,
   deleteConversationApi,
+  listConversationsApi,
   listMessagesApi,
   renameConversationApi,
 } from "@/api/conversation";
@@ -34,32 +35,52 @@ export const useChatStore = defineStore('chat', () => {
   // 当前会话对象
   const currentConversation = computed(() => conversations.value.find(conversation => conversation.id === currentConversationId.value))
 
-  // 初始化会话对象
-  const initConversation = () => {
+  // 初始化：本地有数据用本地；本地空则尝试拉后端列表（未登录/失败则新建）
+  const initConversation = async () => {
     const data = loadChatStorage()
 
-    if(!data || data.conversations.length === 0) {
+    if (!data || data.conversations.length === 0) {
+      try {
+        const remoteList = await listConversationsApi()
+        if (remoteList.length > 0) {
+          const now = new Date().toISOString()
+          conversations.value = remoteList.map((remote) => ({
+            id: crypto.randomUUID(),
+            serverId: remote.id,
+            title: remote.title,
+            createdAt: remote.created_at || now,
+            updatedAt: remote.updated_at || now,
+            messages: [
+              createMessage('assistant', '欢迎使用 AI Developer Assistant', {
+                isWelcome: true,
+              }),
+            ],
+          }))
+          currentConversationId.value = conversations.value[0]!.id
+          return
+        }
+      } catch (error) {
+        console.error('拉取后端会话列表失败，将创建本地会话', error)
+      }
       void createConversation()
       return
     }
 
     conversations.value = data.conversations
 
-    const currentEists = data.conversations.some(
-      item => item.id === data.currentConversationId
+    const currentExists = data.conversations.some(
+      (item) => item.id === data.currentConversationId,
     )
 
-    
-    if(currentEists) {
+    if (currentExists) {
       currentConversationId.value = data.currentConversationId
       return
     }
     const firstConversation = data.conversations[0]
 
-    if(firstConversation) {
+    if (firstConversation) {
       currentConversationId.value = firstConversation.id
     }
-
   }
 
   // watch监听自动保存  

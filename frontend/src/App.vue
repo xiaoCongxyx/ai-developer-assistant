@@ -7,7 +7,7 @@ themeStore.initTheme() // 读取上次主题
 
 const chatStore = useChatStore()
 // 初始化会话列表
-chatStore.initConversation()
+void chatStore.initConversation()
 </script>
 
 <template>
