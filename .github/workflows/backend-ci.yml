@@ -46,4 +46,6 @@ jobs:
           tests.test_document_status
           tests.test_redis_client_socket_timeout
           tests.test_qdrant_upsert_ensures_collection
+          tests.test_conversation_service
+          tests.test_conversation_api
           -v
