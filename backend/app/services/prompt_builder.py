@@ -14,6 +14,7 @@ class PromptBuilder:
         system_prompt: str,
         history: list[ChatMessage],
         query: str,
+        history_summary: str | None = None,
     ) -> list[dict[str, str]]:
         """
         组装第一次发给模型的消息。
@@ -23,6 +24,8 @@ class PromptBuilder:
 
         历史只保留最近 N 条（CHAT_HISTORY_MAX_MESSAGES），避免撑爆上下文；
         数据库里的完整历史不受影响。面试点：截断是推理窗口策略，不是删数据。
+
+        history_summary：可选；有则用摘要替换静态「已省略」说明，无则回退静态文案。
         """
         messages = [
             {
@@ -35,13 +38,18 @@ class PromptBuilder:
 
         # 发生截断时告知模型，避免它以为这就是全部上下文
         if max_n > 0 and len(history) > max_n:
+            summary = (history_summary or "").strip()
+            if summary:
+                content = f"以下是更早对话的摘要，供参考：\n{summary}"
+            else:
+                content = (
+                    "（更早的对话已省略，仅保留最近若干轮。"
+                    "若与更早内容冲突，以用户最新表述为准。）"
+                )
             messages.append(
                 {
                     "role": "system",
-                    "content": (
-                        "（更早的对话已省略，仅保留最近若干轮。"
-                        "若与更早内容冲突，以用户最新表述为准。）"
-                    ),
+                    "content": content,
                 }
             )
 
