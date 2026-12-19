@@ -32,6 +32,11 @@ logger = logging.getLogger("app.worker.document")
 _should_stop = False
 
 
+def _job_log(event: str, **fields: object) -> str:
+    """任务链路结构化日志：统一 JSON，调用方只关心 event 与字段。"""
+    return json.dumps({"event": event, **fields}, ensure_ascii=False)
+
+
 def _handle_stop(signum: int, frame: object) -> None:
     global _should_stop
     _should_stop = True
@@ -62,13 +67,10 @@ async def run_forever() -> None:
             if job_id is None:
                 continue
             logger.info(
-                json.dumps(
-                    {
-                        "event": "document_job_dequeued",
-                        "document_id": job_id,
-                        "worker_id": worker_id,
-                    },
-                    ensure_ascii=False,
+                _job_log(
+                    "document_job_dequeued",
+                    document_id=job_id,
+                    worker_id=worker_id,
                 )
             )
             started = time.perf_counter()
@@ -77,14 +79,11 @@ async def run_forever() -> None:
                 elapsed_ms = (time.perf_counter() - started) * 1000
                 # 与 HTTP access 日志同字段风格，便于以后接日志平台过滤
                 logger.info(
-                    json.dumps(
-                        {
-                            "event": "document_job_succeeded",
-                            "document_id": job_id,
-                            "duration_ms": round(elapsed_ms, 1),
-                            "worker_id": worker_id,
-                        },
-                        ensure_ascii=False,
+                    _job_log(
+                        "document_job_succeeded",
+                        document_id=job_id,
+                        duration_ms=round(elapsed_ms, 1),
+                        worker_id=worker_id,
                     )
                 )
             except Exception:
@@ -92,14 +91,11 @@ async def run_forever() -> None:
                 # 主队列已弹出；失败写入死信，worker 继续跑。
                 # exception 仍打堆栈；message 用 JSON 方便检索。
                 logger.exception(
-                    json.dumps(
-                        {
-                            "event": "document_job_failed",
-                            "document_id": job_id,
-                            "duration_ms": round(elapsed_ms, 1),
-                            "worker_id": worker_id,
-                        },
-                        ensure_ascii=False,
+                    _job_log(
+                        "document_job_failed",
+                        document_id=job_id,
+                        duration_ms=round(elapsed_ms, 1),
+                        worker_id=worker_id,
                     )
                 )
                 try:
