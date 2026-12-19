@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import signal
 import time
@@ -65,19 +66,32 @@ async def run_forever() -> None:
             try:
                 await process_document_task(job_id)
                 elapsed_ms = (time.perf_counter() - started) * 1000
-                # 与 HTTP access 日志同字段名 duration_ms，方便以后接日志平台
+                # 与 HTTP access 日志同字段风格，便于以后接日志平台过滤
                 logger.info(
-                    "document_job_succeeded document_id=%s duration_ms=%.1f",
-                    job_id,
-                    elapsed_ms,
+                    json.dumps(
+                        {
+                            "event": "document_job_succeeded",
+                            "document_id": job_id,
+                            "duration_ms": round(elapsed_ms, 1),
+                            "worker_id": worker_id,
+                        },
+                        ensure_ascii=False,
+                    )
                 )
             except Exception:
                 elapsed_ms = (time.perf_counter() - started) * 1000
-                # 主队列已弹出；失败写入死信，worker 继续跑，避免毒消息卡死循环外退出。
+                # 主队列已弹出；失败写入死信，worker 继续跑。
+                # exception 仍打堆栈；message 用 JSON 方便检索。
                 logger.exception(
-                    "document_job_failed document_id=%s duration_ms=%.1f",
-                    job_id,
-                    elapsed_ms,
+                    json.dumps(
+                        {
+                            "event": "document_job_failed",
+                            "document_id": job_id,
+                            "duration_ms": round(elapsed_ms, 1),
+                            "worker_id": worker_id,
+                        },
+                        ensure_ascii=False,
+                    )
                 )
                 try:
                     enqueue_document_dead_letter(redis_client, job_id)
