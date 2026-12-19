@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { getReady, type ReadyResponse } from '@/api/health'
 import { getPublicSettings, type PublicSettings } from '@/api/settings'
+import { PENDING_BACKLOG_WARN } from '@/constants/queue'
 
 const settings = ref<PublicSettings | null>(null)
 const loading = ref(false)
@@ -20,8 +21,6 @@ function formatReadyTime(date: Date): string {
 }
 
 /** 软指标告警：不代表 /ready 失败，只提示去运维页处理 */
-const PENDING_BACKLOG_WARN = 10
-
 const queueWarning = computed(() => {
   const q = ready.value?.queue
   if (!q || q.error) return ''

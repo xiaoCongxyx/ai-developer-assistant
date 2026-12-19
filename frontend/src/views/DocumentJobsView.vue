@@ -10,12 +10,11 @@ import {
   type DocumentJobStats,
   type DeadLetterItem,
 } from '@/api/documentJobs'
+import { PENDING_BACKLOG_WARN } from '@/constants/queue'
 import { storage } from '@/utils/storage'
 import { STORAGE_KEYS } from '@/utils/storage/keys'
 
 const AUTO_REFRESH_MS = 10_000
-/** 与设置页软告警对齐：pending 少量排队正常，超过再标红 */
-const PENDING_BACKLOG_WARN = 10
 
 
 function readAutoRefreshPreference(): boolean {
