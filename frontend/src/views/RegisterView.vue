@@ -17,9 +17,28 @@ const loading = ref(false)
 const errorMessage = ref('')
 
 function readErrorDetail(error: unknown) {
-  const axiosError = error as { response?: { data?: { detail?: string } } }
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: { detail?: unknown }
+      headers?: Record<string, unknown>
+    }
+  }
+  const status = axiosError.response?.status
   const detail = axiosError.response?.data?.detail
-  return typeof detail === 'string' ? detail : '注册失败，请稍后重试'
+  const base =
+    typeof detail === 'string' && detail.trim()
+      ? detail
+      : '注册失败，请稍后重试'
+
+  // 注册后会立刻 login；撞上限流时与登录页一样展示 Retry-After 秒数
+  if (status === 429) {
+    const retryAfter = Number(axiosError.response?.headers?.['retry-after'])
+    if (Number.isFinite(retryAfter) && retryAfter > 0) {
+      return `${base}（请 ${retryAfter} 秒后再试）`
+    }
+  }
+  return base
 }
 
 async function handleSubmit() {
