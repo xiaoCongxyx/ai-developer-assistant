@@ -86,6 +86,16 @@ function startReadyAutoRefresh() {
   }, READY_AUTO_REFRESH_MS)
 }
 
+function onReadyVisibilityChange() {
+  if (document.visibilityState === 'hidden') {
+    stopReadyAutoRefresh()
+    return
+  }
+  // 回到前台：先拉一次再开定时器，避免干等一个周期
+  void loadReady({ silent: true })
+  startReadyAutoRefresh()
+}
+
 onMounted(async () => {
   loading.value = true
   loadError.value = ''
@@ -101,10 +111,12 @@ onMounted(async () => {
 
   await loadReady()
   startReadyAutoRefresh()
+  document.addEventListener('visibilitychange', onReadyVisibilityChange)
 })
 
 onUnmounted(() => {
   stopReadyAutoRefresh()
+  document.removeEventListener('visibilitychange', onReadyVisibilityChange)
 })
 </script>
 
