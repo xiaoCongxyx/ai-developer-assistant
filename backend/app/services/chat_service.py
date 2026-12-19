@@ -1,7 +1,9 @@
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.providers.llm import chat, chat_stream
 from app.schemas.chat import ChatMessage
+from app.services.history_summary import summarize_omitted_history
 from app.services.prompt_builder import PromptBuilder
 from app.services.prompt import get_default_prompt
 from app.providers.llm import chat_with_tools
@@ -240,7 +242,17 @@ class ChatService:
         logger.info(f"检索质量判断 | enough={enough}")
         return enough
 
-
+    async def _history_summary_if_needed(
+        self,
+        history: list[ChatMessage],
+    ) -> str | None:
+        """超长历史时摘要被截断部分；失败/无需截断返回 None（走静态说明）。"""
+        max_n = settings.CHAT_HISTORY_MAX_MESSAGES
+        if max_n <= 0 or len(history) <= max_n:
+            return None
+        omitted = history[:-max_n]
+        summary = await summarize_omitted_history(omitted)
+        return summary or None
 
     async def chat(
         self,
@@ -261,10 +273,12 @@ class ChatService:
             raise ValueError("默认 Prompt 不存在")
 
         # 第一次只放规则、历史和当前问题。检索结果稍后作为工具消息进入。
+        history_summary = await self._history_summary_if_needed(history)
         messages = self.prompt_builder.build_messages(
             system_prompt=default_prompt.content,
             history=history,
             query=message,
+            history_summary=history_summary,
         )
 
         # ========== 第一步：判断是否需要检索知识库 ==========
@@ -450,10 +464,12 @@ class ChatService:
             raise ValueError("默认 Prompt 不存在")
 
         # 第一次只放规则、历史和当前问题。检索结果稍后作为工具消息进入。
+        history_summary = await self._history_summary_if_needed(history)
         messages = self.prompt_builder.build_messages(
             system_prompt=default_prompt.content,
             history=history,
             query=message,
+            history_summary=history_summary,
         )
 
         # ========== 第一步：判断是否需要检索知识库 ==========
