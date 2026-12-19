@@ -47,14 +47,22 @@ def _handle_stop(signum: int, frame: object) -> None:
     logger.info("document_worker_stop_requested signal=%s", signum)
 
 
-def ensure_failed_before_dead_letter(document_id: int, error_message: str) -> None:
+def ensure_failed_before_dead_letter(
+    document_id: int,
+    error_message: str,
+) -> dict[str, str | None]:
     """
     入死信前兜底：尽量保证 DB 状态是 failed，运维列表能看到错误文案。
 
     - 已是 failed：若 error_message 为空则补写
     - 仍是 processing：走 mark_document_failed（PROCESSING → FAILED）
     - 文档不存在或其它状态：只打日志，不阻断死信入队
+
+    返回落库后的 status / error_message，供结构化日志对单。
     面试点：队列里的 id 与 DB 状态要对齐，否则「死信有货、文档仍显示 processing」。
+
+    Python：`dict[str, str | None]` 表示「字符串键 → 值是 str 或 None」
+   （前端里像 Record<string, string | null>）。
     """
     with SessionLocal() as db:
         document = db.get(Document, document_id)
@@ -63,13 +71,16 @@ def ensure_failed_before_dead_letter(document_id: int, error_message: str) -> No
                 "dead_letter_skip_mark_failed missing document_id=%s",
                 document_id,
             )
-            return
+            return {"final_status": None, "error_message": None}
 
         if document.status == DocumentStatus.FAILED.value:
             if not (document.error_message or "").strip():
                 document.error_message = (error_message or "处理失败")[:200]
                 db.commit()
-            return
+            return {
+                "final_status": document.status,
+                "error_message": document.error_message or None,
+            }
 
         if document.status == DocumentStatus.PROCESSING.value:
             mark_document_failed(
@@ -77,13 +88,20 @@ def ensure_failed_before_dead_letter(document_id: int, error_message: str) -> No
                 document,
                 error_message=error_message or "处理失败，已进入死信",
             )
-            return
+            return {
+                "final_status": document.status,
+                "error_message": document.error_message or None,
+            }
 
         logger.warning(
             "dead_letter_unexpected_status document_id=%s status=%s",
             document_id,
             document.status,
         )
+        return {
+            "final_status": document.status,
+            "error_message": document.error_message or None,
+        }
 
 
 async def run_forever() -> None:
@@ -141,9 +159,14 @@ async def run_forever() -> None:
                         worker_id=worker_id,
                     )
                 )
+                # 兜底后的 DB 快照；日志用它，避免只看见异常栈却对不上最终状态
+                snapshot: dict[str, str | None] = {
+                    "final_status": None,
+                    "error_message": None,
+                }
                 try:
                     # task 层多数已标 failed；这里再兜底，避免卡在 processing
-                    ensure_failed_before_dead_letter(job_id, str(exc))
+                    snapshot = ensure_failed_before_dead_letter(job_id, str(exc))
                 except Exception:
                     logger.exception(
                         _job_log(
@@ -154,6 +177,17 @@ async def run_forever() -> None:
                     )
                 try:
                     enqueue_document_dead_letter(redis_client, job_id)
+                    # 入死信成功后再打一条：带 final_status，方便 grep document_id 对单
+                    logger.info(
+                        _job_log(
+                            "document_job_dead_letter_enqueued",
+                            document_id=job_id,
+                            duration_ms=round(elapsed_ms, 1),
+                            worker_id=worker_id,
+                            final_status=snapshot.get("final_status"),
+                            error_message=snapshot.get("error_message"),
+                        )
+                    )
                 except Exception:
                     logger.exception(
                         _job_log(
