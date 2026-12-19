@@ -38,6 +38,12 @@ const queueWarning = computed(() => {
   return ''
 })
 
+/** 与 queueWarning 共用阈值，给 pending 数字加高亮 */
+const pendingBacklog = computed(() => {
+  const pending = ready.value?.queue?.pending ?? 0
+  return pending >= PENDING_BACKLOG_WARN
+})
+
 const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'llm_model', label: '对话模型', hint: '聊天与工具调用使用的模型名' },
   { key: 'llm_base_url', label: '模型服务地址', hint: 'OpenAI 兼容接口的 Base URL' },
@@ -204,7 +210,11 @@ onUnmounted(() => {
         <dl v-else class="settings-list">
           <div class="settings-row">
             <dt><span class="settings-row__label">pending</span></dt>
-            <dd><code>{{ ready.queue.pending }}</code></dd>
+            <dd>
+              <code :class="{ 'is-error': pendingBacklog }">
+                {{ ready.queue.pending }}
+              </code>
+            </dd>
           </div>
           <div class="settings-row">
             <dt><span class="settings-row__label">dead</span></dt>
