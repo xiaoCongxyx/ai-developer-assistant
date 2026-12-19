@@ -29,6 +29,8 @@ class Conversation(Base):
         nullable=False,
         default="新对话",
     )
+    # 被截断早期历史的滚动摘要；可空，未生成前为 None
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
