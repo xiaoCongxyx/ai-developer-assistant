@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     CHAT_RATE_LIMIT: int = 30
     CHAT_RATE_WINDOW_SECONDS: int = 60
 
+    # 拼 prompt 时最多带入的历史条数；0 表示不截断。落库历史不受影响。
+    CHAT_HISTORY_MAX_MESSAGES: int = 20
+
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
     DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"

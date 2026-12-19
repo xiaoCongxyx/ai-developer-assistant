@@ -1,3 +1,4 @@
+from app.core.config import settings
 from app.schemas.chat import ChatMessage
 
 class PromptBuilder:
@@ -19,6 +20,9 @@ class PromptBuilder:
 
         这时还没有检索结果。参考资料稍后以 role=tool 写回对话，
         不在这条消息列表里塞一个空的参考资料段。
+
+        历史只保留最近 N 条（CHAT_HISTORY_MAX_MESSAGES），避免撑爆上下文；
+        数据库里的完整历史不受影响。面试点：截断是推理窗口策略，不是删数据。
         """
         messages = [
             {
@@ -26,12 +30,14 @@ class PromptBuilder:
                 "content": system_prompt,
             }
         ]
+        max_n = settings.CHAT_HISTORY_MAX_MESSAGES
+        recent = history[-max_n:] if max_n > 0 else history
         messages.extend(
             {
                 "role": item.role,
                 "content": item.content,
             }
-            for item in history
+            for item in recent
         )
         messages.append(
             {
