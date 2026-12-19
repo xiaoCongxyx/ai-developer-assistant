@@ -13,12 +13,10 @@ class ChatRequest(BaseModel):
         description="历史对话消息"
     )
     knowledge_base_id: int | None = None
-    """
-    message: str
-    # Field(default_factory=list) 比 history: list = [] 更严谨。因为 default_factory 会为每一个请求创建独立的 list。
-    history: list[ChatMessage] = Field(default_factory=list),
-    knowledge_base_id: int | None = None
-    """
+    conversation_id: int | None = Field(
+        default=None,
+        description="可选；传入则把本轮 user/assistant 写入该会话",
+    )
 
 class ChatResponse(BaseModel):
     success: bool

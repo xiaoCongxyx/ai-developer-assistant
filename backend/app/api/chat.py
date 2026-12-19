@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,7 @@ from app.services.chat import chat, chat_stream
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
 from app.services.chat_service import ChatService
+from app.services.conversation import add_message
 from app.services.embedding import EmbeddingService
 from app.services.retrieval import RetrievalService
 from app.services.prompt_builder import PromptBuilder
@@ -68,12 +69,13 @@ def get_chat_service() -> ChatService:
 async def chat_api(
     request: ChatRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
     一次性问答接口：检索 → 生成 → 完整返回。
 
     需要登录，避免匿名刷模型与检索。
+    可选 conversation_id：成功后把本轮 user/assistant 写入会话。
     """
 
     chat_service = get_chat_service()
@@ -83,6 +85,28 @@ async def chat_api(
         history=request.history,
         knowledge_base_id=request.knowledge_base_id
     )
+
+    if request.conversation_id is not None:
+        try:
+            add_message(
+                db,
+                conversation_id=request.conversation_id,
+                user_id=user.id,
+                role="user",
+                content=request.message,
+            )
+            add_message(
+                db,
+                conversation_id=request.conversation_id,
+                user_id=user.id,
+                role="assistant",
+                content=content,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(exc),
+            ) from exc
 
     return ChatResponse(
       success=True,
