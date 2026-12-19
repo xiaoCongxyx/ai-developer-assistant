@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -19,6 +21,7 @@ from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
 from app.services.tools import set_retrieval_service
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # 进程级 Qdrant 客户端。只在启动时创建，退出时关闭。
 _vector_store: QdrantVectorStore | None = None
@@ -118,22 +121,53 @@ async def chat_api(
 async def chat_stream_api(
     request: ChatRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
     流式问答接口：逐字返回，响应更快、体验更好。
 
-    与非流式同一鉴权策略。
+    可选 conversation_id：整段推送结束后再落库（流中途不宜再抛 HTTP 错误）。
     """
 
     chat_service = get_chat_service()
-    
-    return StreamingResponse(
-        chat_service.chat_stream(
+
+    async def event_stream():
+        parts: list[str] = []
+        async for chunk in chat_service.chat_stream(
             db=db,
             message=request.message,
             history=request.history,
-            knowledge_base_id=request.knowledge_base_id
-        ),
-        media_type="text/plain",
-    )
+            knowledge_base_id=request.knowledge_base_id,
+        ):
+            parts.append(chunk)
+            yield chunk
+
+        if request.conversation_id is None:
+            return
+
+        raw = "".join(parts)
+        # 协议：引用在前，正文在 [ANSWER] 之后
+        answer = raw.split("[ANSWER]\n", 1)[-1] if "[ANSWER]\n" in raw else raw
+        try:
+            add_message(
+                db,
+                conversation_id=request.conversation_id,
+                user_id=user.id,
+                role="user",
+                content=request.message,
+            )
+            add_message(
+                db,
+                conversation_id=request.conversation_id,
+                user_id=user.id,
+                role="assistant",
+                content=answer,
+            )
+        except ValueError:
+            # 流已推完；落库失败只打日志，避免再抛崩掉已结束的响应
+            logger.exception(
+                "stream_persist_failed conversation_id=%s",
+                request.conversation_id,
+            )
+
+    return StreamingResponse(event_stream(), media_type="text/plain")
