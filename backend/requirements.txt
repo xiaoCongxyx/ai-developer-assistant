@@ -12,5 +12,7 @@ httpx==0.28.1
 psycopg2-binary==2.9.12
 python-multipart==0.0.32
 redis==8.1.0
+# 数据库 schema 版本迁移；本地 create_all 仍可用，生产改表走 Alembic。
+alembic==1.16.5
 # PDF 解析（document_parser）；此前只在本地 venv，镜像构建会漏装。
 pymupdf==1.28.2
