@@ -24,16 +24,17 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 
         response.headers["X-Request-ID"] = request_id
         # 结构化访问日志：固定字段，便于检索与后续接入日志平台。
-        logger.info(
-            json.dumps(
-                {
-                    "method": request.method,
-                    "path": request.url.path,
-                    "status": response.status_code,
-                    "duration_ms": round(elapsed_ms, 1),
-                    "request_id": request_id,
-                },
-                ensure_ascii=False,
-            )
-        )
+        payload = {
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
+            "duration_ms": round(elapsed_ms, 1),
+            "request_id": request_id,
+        }
+        # 仅走了 get_current_user 的路由有值；公开路由不加该字段
+        user_id = getattr(request.state, "user_id", None)
+        if user_id is not None:
+            payload["user_id"] = user_id
+
+        logger.info(json.dumps(payload, ensure_ascii=False))
         return response

@@ -31,6 +31,7 @@ def get_redis_client(request: Request) -> Redis:
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -38,6 +39,7 @@ def get_current_user(
     从 Bearer Token 解析当前用户。
 
     缺 token、token 无效、用户不存在，都返回 401。
+    鉴权成功后写入 request.state.user_id，供访问日志关联用户。
     """
     # 检查 token 是否存在且格式正确。
     # 注意：不要写成 not x != "bearer"（双重否定会把合法 Bearer 判成未登录）。
@@ -70,4 +72,6 @@ def get_current_user(
             detail="用户不存在",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    # 供 RequestLoggingMiddleware 在 call_next 之后打进访问日志
+    request.state.user_id = user.id
     return user
