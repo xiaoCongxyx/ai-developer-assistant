@@ -54,3 +54,25 @@ class TestConversationApi(unittest.TestCase):
         self.assertEqual(response.json(), [])
         mock_list.assert_called_once()
         self.assertEqual(mock_list.call_args.kwargs["user_id"], 42)
+
+    @patch("app.api.conversation.add_message")
+    def test_add_message_maps_forbidden_to_404(self, mock_add: MagicMock):
+        mock_add.side_effect = ValueError("会话不存在或无权访问")
+
+        response = self.client.post(
+            "/conversations/9/messages",
+            json={"role": "user", "content": "hi"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    @patch("app.api.conversation.add_message")
+    def test_add_message_maps_bad_role_to_400(self, mock_add: MagicMock):
+        mock_add.side_effect = ValueError("role 无效: hacker")
+
+        response = self.client.post(
+            "/conversations/9/messages",
+            json={"role": "hacker", "content": "x"},
+        )
+
+        self.assertEqual(response.status_code, 400)
