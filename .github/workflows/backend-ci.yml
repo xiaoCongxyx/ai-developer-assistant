@@ -42,6 +42,7 @@ jobs:
           tests.test_login_rate_limit
           tests.test_chat_rate_limit
           tests.test_prompt_builder_history
+          tests.test_history_summary
           tests.test_job_queue
           tests.test_document_jobs_api
           tests.test_ready_queue
