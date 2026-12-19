@@ -37,6 +37,8 @@ class Settings(BaseSettings):
 
     # 拼 prompt 时最多带入的历史条数；0 表示不截断。落库历史不受影响。
     CHAT_HISTORY_MAX_MESSAGES: int = 20
+    # 自上次摘要后 history 又增加超过该条数则失效重算（避免摘要过旧）
+    CHAT_HISTORY_SUMMARY_REFRESH_EVERY: int = 10
 
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"

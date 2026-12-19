@@ -251,8 +251,8 @@ class ChatService:
         """
         超长历史时摘要被截断部分；失败/无需截断返回 None（走静态说明）。
 
-        有 conversation_id 且库里已有 summary → 复用，省一次模型调用；
-        新生成成功则写回 conversations.summary（最简缓存，暂不按消息数失效）。
+        有 conversation_id 且库里已有 summary，且自上次摘要后 history
+        增量 < CHAT_HISTORY_SUMMARY_REFRESH_EVERY → 复用；否则重算并写回。
         """
         max_n = settings.CHAT_HISTORY_MAX_MESSAGES
         if max_n <= 0 or len(history) <= max_n:
@@ -263,7 +263,13 @@ class ChatService:
         conv = None
         if db is not None and conversation_id is not None:
             conv = db.get(Conversation, conversation_id)
-            if conv is not None and (conv.summary or "").strip():
+            refresh_every = settings.CHAT_HISTORY_SUMMARY_REFRESH_EVERY
+            if (
+                conv is not None
+                and (conv.summary or "").strip()
+                and conv.summary_message_count is not None
+                and (len(history) - conv.summary_message_count) < refresh_every
+            ):
                 return conv.summary.strip()
 
         omitted = history[:-max_n]
@@ -273,6 +279,7 @@ class ChatService:
 
         if conv is not None:
             conv.summary = summary
+            conv.summary_message_count = len(history)
             db.commit()
 
         return summary

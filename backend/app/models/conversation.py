@@ -31,6 +31,10 @@ class Conversation(Base):
     )
     # 被截断早期历史的滚动摘要；可空，未生成前为 None
     summary: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    # 生成 summary 时 history 条数；用于判断缓存是否该失效重算
+    summary_message_count: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, default=None,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
