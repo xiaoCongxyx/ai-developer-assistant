@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { formatAxiosApiError } from '@/utils/apiError'
 import { resolveSafeRedirect } from '@/utils/safeRedirect'
 
 const router = useRouter()
@@ -37,30 +38,17 @@ async function handleSubmit() {
     await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error: unknown) {
     console.error('登录失败', error)
-    const err = error as {
-      response?: {
-        status?: number
-        data?: { detail?: unknown }
-        headers?: Record<string, unknown>
-      }
-    }
-    const status = err.response?.status
-    const detail = err.response?.data?.detail
-    const retryAfterRaw = err.response?.headers?.['retry-after']
-    const retryAfter = Number(retryAfterRaw)
+    const status = (error as { response?: { status?: number } })?.response
+      ?.status
 
-    if (status === 429) {
-      // 与后端登录限流文案对齐；有 Retry-After 则带上秒数
-      const base =
-        typeof detail === 'string' ? detail : '登录尝试过多，请稍后再试'
-      errorMessage.value =
-        Number.isFinite(retryAfter) && retryAfter > 0
-          ? `${base}（请 ${retryAfter} 秒后再试）`
-          : base
-    } else if (status === 401) {
+    // 401 用固定文案，避免把后端细节当成「密码提示」；其它（含 429）走统一格式化
+    if (status === 401) {
       errorMessage.value = '用户名或密码错误'
     } else {
-      errorMessage.value = '登录失败，请稍后重试'
+      errorMessage.value = formatAxiosApiError(
+        error,
+        status === 429 ? '登录尝试过多，请稍后再试' : '登录失败，请稍后重试',
+      )
     }
   } finally {
     loading.value = false

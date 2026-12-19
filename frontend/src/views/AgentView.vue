@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
+import { formatAxiosApiError } from '@/utils/apiError'
 import md from '@/utils/markdown'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
@@ -59,23 +60,9 @@ function pushTrace(
   ]
 }
 
-/** axios 错误优先展示后端 detail，并尽量带上 request_id 便于对日志 */
+/** Agent 页统一走 axios 错误契约（detail / 429 / request_id） */
 function apiErrorDetail(error: unknown, fallback: string): string {
-  const ax = error as {
-    response?: {
-      data?: { detail?: unknown }
-      headers?: Record<string, unknown>
-    }
-  }
-  const detail = ax.response?.data?.detail
-  const base =
-    typeof detail === 'string' && detail.trim() ? detail : fallback
-  // axios 把头名规范成小写；与聊天流式 fetch 的 requestId 展示对齐
-  const requestId = ax.response?.headers?.['x-request-id']
-  if (typeof requestId === 'string' && requestId && !base.includes(requestId)) {
-    return `${base}（request_id: ${requestId}）`
-  }
-  return base
+  return formatAxiosApiError(error, fallback)
 }
 
 // Workflow as data：步骤声明与执行引擎分离，加步骤改配置而不是改控制流。

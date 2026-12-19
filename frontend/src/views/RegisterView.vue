@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { register as registerApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { formatAxiosApiError } from '@/utils/apiError'
 import { resolveSafeRedirect } from '@/utils/safeRedirect'
 
 const router = useRouter()
@@ -15,31 +16,6 @@ const form = reactive({
 })
 const loading = ref(false)
 const errorMessage = ref('')
-
-function readErrorDetail(error: unknown) {
-  const axiosError = error as {
-    response?: {
-      status?: number
-      data?: { detail?: unknown }
-      headers?: Record<string, unknown>
-    }
-  }
-  const status = axiosError.response?.status
-  const detail = axiosError.response?.data?.detail
-  const base =
-    typeof detail === 'string' && detail.trim()
-      ? detail
-      : '注册失败，请稍后重试'
-
-  // 注册后会立刻 login；撞上限流时与登录页一样展示 Retry-After 秒数
-  if (status === 429) {
-    const retryAfter = Number(axiosError.response?.headers?.['retry-after'])
-    if (Number.isFinite(retryAfter) && retryAfter > 0) {
-      return `${base}（请 ${retryAfter} 秒后再试）`
-    }
-  }
-  return base
-}
 
 async function handleSubmit() {
   errorMessage.value = ''
@@ -74,7 +50,8 @@ async function handleSubmit() {
     await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error) {
     console.error('注册失败', error)
-    errorMessage.value = readErrorDetail(error)
+    // 注册后可能立刻撞登录限流；统一带 Retry-After / request_id
+    errorMessage.value = formatAxiosApiError(error, '注册失败，请稍后重试')
   } finally {
     loading.value = false
   }
