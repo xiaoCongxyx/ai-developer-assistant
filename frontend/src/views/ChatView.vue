@@ -43,9 +43,10 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
     // 当前消息已经加入 Pinia，因此需要排除最后一条消息。
     // 最后一条就是用户刚刚发送的问题。
+    // 排除 loading 与欢迎语：欢迎语只服务 UI，不进模型上下文、不占窗口额度
     const allHistory =
       chatStore.currentConversation?.messages
-        .filter((v) => !v.loading)
+        .filter((v) => !v.loading && !v.isWelcome)
         .slice(0, -1)
         .map((v) => ({
           role: v.role as 'user' | 'assistant',
