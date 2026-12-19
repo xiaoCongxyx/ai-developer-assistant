@@ -59,11 +59,23 @@ function pushTrace(
   ]
 }
 
-/** axios 错误优先展示后端 detail，没有再回落通用文案（便于联调 / 限流提示） */
+/** axios 错误优先展示后端 detail，并尽量带上 request_id 便于对日志 */
 function apiErrorDetail(error: unknown, fallback: string): string {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail
-  return typeof detail === 'string' && detail.trim() ? detail : fallback
+  const ax = error as {
+    response?: {
+      data?: { detail?: unknown }
+      headers?: Record<string, unknown>
+    }
+  }
+  const detail = ax.response?.data?.detail
+  const base =
+    typeof detail === 'string' && detail.trim() ? detail : fallback
+  // axios 把头名规范成小写；与聊天流式 fetch 的 requestId 展示对齐
+  const requestId = ax.response?.headers?.['x-request-id']
+  if (typeof requestId === 'string' && requestId && !base.includes(requestId)) {
+    return `${base}（request_id: ${requestId}）`
+  }
+  return base
 }
 
 // Workflow as data：步骤声明与执行引擎分离，加步骤改配置而不是改控制流。
