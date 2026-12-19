@@ -101,3 +101,16 @@ def list_messages(
         .order_by(Message.id.asc())
     )
     return list(result.scalars().all())
+
+
+def delete_conversation(
+    db: Session,
+    conversation_id: int,
+    user_id: int,
+) -> None:
+    """删除会话；消息经 cascade 一并删除。"""
+    conversation = get_conversation_for_user(db, conversation_id, user_id)
+    if conversation is None:
+        raise ValueError("会话不存在或无权访问")
+    db.delete(conversation)
+    db.commit()

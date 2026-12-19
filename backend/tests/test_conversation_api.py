@@ -76,3 +76,10 @@ class TestConversationApi(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+
+    @patch("app.api.conversation.delete_conversation")
+    def test_delete_returns_204(self, mock_delete: MagicMock):
+        response = self.client.delete("/conversations/9")
+        self.assertEqual(response.status_code, 204)
+        mock_delete.assert_called_once()
+        self.assertEqual(mock_delete.call_args.kwargs["user_id"], 42)

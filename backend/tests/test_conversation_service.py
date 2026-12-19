@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from app.services.conversation import (
     add_message,
     create_conversation,
+    delete_conversation,
     list_conversations,
     list_messages,
 )
@@ -54,3 +55,18 @@ class TestConversationService(unittest.TestCase):
         mock_get.return_value = None
         with self.assertRaises(ValueError):
             list_messages(MagicMock(), conversation_id=1, user_id=2)
+
+    @patch("app.services.conversation.get_conversation_for_user")
+    def test_delete_requires_ownership(self, mock_get: MagicMock):
+        mock_get.return_value = None
+        with self.assertRaises(ValueError):
+            delete_conversation(MagicMock(), conversation_id=1, user_id=2)
+
+    @patch("app.services.conversation.get_conversation_for_user")
+    def test_delete_commits(self, mock_get: MagicMock):
+        db = MagicMock()
+        conv = MagicMock()
+        mock_get.return_value = conv
+        delete_conversation(db, conversation_id=3, user_id=1)
+        db.delete.assert_called_once_with(conv)
+        db.commit.assert_called_once()

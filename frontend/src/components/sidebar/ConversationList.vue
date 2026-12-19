@@ -14,7 +14,7 @@ const handleSelect = (id: string) => {
 }
 
 const handleDelete = (id: string) => {
-  chatStore.deleteConversation(id)
+  void chatStore.deleteConversation(id)
 }
 </script>
 

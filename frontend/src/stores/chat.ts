@@ -1,5 +1,9 @@
 import type { Message, Conversation } from "@/types/chat";
-import { createConversationApi, listMessagesApi } from "@/api/conversation";
+import {
+  createConversationApi,
+  deleteConversationApi,
+  listMessagesApi,
+} from "@/api/conversation";
 import { createMessage } from "@/utils/chat";
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
@@ -143,22 +147,30 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  // 删除会话
-  const deleteConversation = (conversationId: string) => {
+  // 删除会话：有 serverId 时先删后端（失败仍删本地，避免卡死 UI）
+  const deleteConversation = async (conversationId: string) => {
+    const target = conversations.value.find((item) => item.id === conversationId)
+    if (target?.serverId) {
+      try {
+        await deleteConversationApi(target.serverId)
+      } catch (error) {
+        console.error('删除后端会话失败，仍移除本地', error)
+      }
+    }
+
     conversations.value = conversations.value.filter(
-      item => item.id !== conversationId
+      (item) => item.id !== conversationId,
     )
 
-    if(currentConversationId.value === conversationId) {
+    if (currentConversationId.value === conversationId) {
       // 删除最后一条会话的时候需要自动创建新对话
       const nextConversation = conversations.value[0]
-      if(nextConversation) {
+      if (nextConversation) {
         currentConversationId.value = nextConversation.id
       } else {
         void createConversation()
       }
     }
-
   }
 
   // 更新会话标题

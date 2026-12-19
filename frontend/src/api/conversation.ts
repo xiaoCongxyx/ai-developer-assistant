@@ -29,3 +29,7 @@ export const listMessagesApi = (conversationId: number) => {
     `/conversations/${conversationId}/messages`,
   )
 }
+
+export const deleteConversationApi = (conversationId: number) => {
+  return request.delete(`/conversations/${conversationId}`)
+}

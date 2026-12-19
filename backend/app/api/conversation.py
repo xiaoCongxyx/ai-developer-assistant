@@ -18,6 +18,7 @@ from app.schemas.conversation import (
 from app.services.conversation import (
     add_message,
     create_conversation,
+    delete_conversation,
     list_conversations,
     list_messages,
 )
@@ -75,6 +76,25 @@ def list_messages_api(
 ):
     try:
         return list_messages(
+            db,
+            conversation_id=conversation_id,
+            user_id=user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+
+@router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_conversation_api(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        delete_conversation(
             db,
             conversation_id=conversation_id,
             user_id=user.id,
