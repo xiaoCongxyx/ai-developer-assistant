@@ -105,7 +105,8 @@ export const useChatStore = defineStore('chat', () => {
   
 
   // 创建会话：本地 UUID 管 UI；异步同步后端拿到 serverId 供落库
-  const createConversation = async (title = '新聊天') => {
+  // 默认标题与后端契约统一为「新对话」（旧本地「新聊天」仍由 isDefaultConversationTitle 兼容）
+  const createConversation = async (title = '新对话') => {
     const now = new Date().toISOString()
 
     const conversation: Conversation = {
@@ -119,7 +120,7 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     try {
-      const remote = await createConversationApi(title === '新聊天' ? '新对话' : title)
+      const remote = await createConversationApi(title)
       conversation.serverId = remote.id
     } catch (error) {
       console.error('同步后端会话失败，仍可本地聊天', error)
@@ -138,9 +139,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!conversation) return undefined
     if (conversation.serverId) return conversation.serverId
     try {
-      const remote = await createConversationApi(
-        conversation.title === '新聊天' ? '新对话' : conversation.title,
-      )
+      const remote = await createConversationApi(conversation.title)
       conversation.serverId = remote.id
       return remote.id
     } catch (error) {

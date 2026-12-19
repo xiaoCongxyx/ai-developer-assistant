@@ -8,3 +8,7 @@ export const generateTitle = (content: string) => {
 
   return title.slice(0, 20) + '...'
 }
+
+/** 尚未被用户/首条消息命名过的默认标题（兼容旧本地「新聊天」） */
+export const isDefaultConversationTitle = (title: string) =>
+  title === '新对话' || title === '新聊天'

@@ -7,7 +7,7 @@ import { useChatStore } from '@/stores/chat'
 import { createMessage } from '@/utils/chat'
 
 import { streamChatMessage } from '@/api/chat'
-import { generateTitle } from '@/utils/conversation'
+import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
 
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
@@ -221,7 +221,11 @@ const handleSend = async (content: string) => {
   // ⭐ 第一条消息生成标题
   const conversation = chatStore.currentConversation
 
-  if (conversation && conversation.title === '新聊天' && conversation.messages.length === 1) {
+  if (
+    conversation &&
+    isDefaultConversationTitle(conversation.title) &&
+    conversation.messages.length === 1
+  ) {
     void chatStore.updateConversationTitle(generateTitle(content))
   }
 
