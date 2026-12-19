@@ -171,18 +171,25 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
     console.error(error)
 
-    const status = (error as { status?: number; retryAfter?: number })?.status
+    const status = (error as { status?: number; retryAfter?: number; requestId?: string })
+      ?.status
     const retryAfter = (error as { retryAfter?: number })?.retryAfter
+    const requestId = (error as { requestId?: string })?.requestId
     const backendMessage =
       error instanceof Error && error.message ? error.message : ''
 
     // 429：限流，尽量带上 Retry-After 秒数；其它错误仍展示具体原因或通用回落
-    const message =
+    let message =
       status === 429
         ? retryAfter
           ? `${backendMessage || '请求过于频繁'}（请 ${retryAfter} 秒后再试）`
           : backendMessage || '请求过于频繁，请稍后再试'
         : backendMessage || '服务器连接失败，请稍后重试。'
+
+    // 拼上 request_id，方便拿去对 api / worker 日志（跨域需 CORS expose X-Request-ID）
+    if (requestId && !message.includes(requestId)) {
+      message = `${message}（request_id: ${requestId}）`
+    }
 
     chatStore.replaceLoadingMessage(message)
     if (status === 429) {

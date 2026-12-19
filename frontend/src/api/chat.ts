@@ -66,9 +66,11 @@ export const streamChatMessage = async (
       // 非 JSON 响应忽略
     }
     // fetch 没有 axios 的 response.status；挂到 Error 上供页面分支（如 429 限流）
+    // requestId：与后端访问日志 / X-Request-ID 对单（面试点：流式也要能联调）
     const err = new Error(detail || `HTTP ERROR: ${response.status}`) as Error & {
       status?: number
       retryAfter?: number
+      requestId?: string
     }
     err.status = response.status
     const retryAfterRaw = response.headers.get('Retry-After')
@@ -76,6 +78,8 @@ export const streamChatMessage = async (
       const n = Number(retryAfterRaw)
       if (Number.isFinite(n) && n > 0) err.retryAfter = n
     }
+    const requestId = response.headers.get('X-Request-ID')
+    if (requestId) err.requestId = requestId
     throw err
   }
 
