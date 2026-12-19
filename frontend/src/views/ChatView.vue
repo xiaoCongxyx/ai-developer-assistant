@@ -54,6 +54,8 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     let buffer = ''
     let referencesParsed = false
 
+    const conversationId = await chatStore.ensureServerConversation()
+
     await streamChatMessage(
       {
         message: content,
@@ -61,6 +63,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
         // 只在用户选了知识库时才带上 ID。
         // JSON.stringify 会丢掉 undefined，所以未选择时请求体里没有这个字段。
         knowledge_base_id: knowledgeBaseStore.selectedKnowledgeBaseId ?? undefined,
+        conversation_id: conversationId,
       },
       (chunk) => {
         buffer += chunk

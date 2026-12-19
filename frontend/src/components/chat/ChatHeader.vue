@@ -6,7 +6,7 @@ import { Plus } from '@element-plus/icons-vue'
 const chatStore = useChatStore()
 const knowledgeBaseStore = useKnowledgeBaseStore()
 const handleNewChat = () => {
-  chatStore.createConversation()
+  void chatStore.createConversation()
 }
 onMounted(() => {
   knowledgeBaseStore.fetchKnowledgeBases()

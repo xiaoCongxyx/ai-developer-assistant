@@ -6,7 +6,7 @@ import { Plus } from '@element-plus/icons-vue'
 const chatStore = useChatStore()
 
 const createChat = () => {
-  chatStore.createConversation()
+  void chatStore.createConversation()
 }
 
 const handleSelect = (id: string) => {

@@ -1,4 +1,5 @@
 import type { Message, Conversation } from "@/types/chat";
+import { createConversationApi } from "@/api/conversation";
 import { createMessage } from "@/utils/chat";
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
@@ -33,7 +34,7 @@ export const useChatStore = defineStore('chat', () => {
     const data = loadChatStorage()
 
     if(!data || data.conversations.length === 0) {
-      createConversation()
+      void createConversation()
       return
     }
 
@@ -65,8 +66,8 @@ export const useChatStore = defineStore('chat', () => {
   },{deep: true})
   
 
-  // 创建会话
-  const createConversation = (title = '新聊天') => {
+  // 创建会话：本地 UUID 管 UI；异步同步后端拿到 serverId 供落库
+  const createConversation = async (title = '新聊天') => {
     const now = new Date().toISOString()
 
     const conversation: Conversation = {
@@ -79,12 +80,35 @@ export const useChatStore = defineStore('chat', () => {
       ]
     }
 
+    try {
+      const remote = await createConversationApi(title === '新聊天' ? '新对话' : title)
+      conversation.serverId = remote.id
+    } catch (error) {
+      console.error('同步后端会话失败，仍可本地聊天', error)
+    }
+
     conversations.value.unshift(conversation)
 
     currentConversationId.value = conversation.id
 
     return conversation
+  }
 
+  /** 当前会话若还没有 serverId，补建后端会话（兼容旧本地数据） */
+  const ensureServerConversation = async (): Promise<number | undefined> => {
+    const conversation = currentConversation.value
+    if (!conversation) return undefined
+    if (conversation.serverId) return conversation.serverId
+    try {
+      const remote = await createConversationApi(
+        conversation.title === '新聊天' ? '新对话' : conversation.title,
+      )
+      conversation.serverId = remote.id
+      return remote.id
+    } catch (error) {
+      console.error('补同步后端会话失败', error)
+      return undefined
+    }
   }
 
   // 切换会话
@@ -109,7 +133,7 @@ export const useChatStore = defineStore('chat', () => {
       if(nextConversation) {
         currentConversationId.value = nextConversation.id
       } else {
-        createConversation()
+        void createConversation()
       }
     }
 
@@ -285,6 +309,7 @@ export const useChatStore = defineStore('chat', () => {
     streamingMessageId,
     initConversation,
     createConversation,
+    ensureServerConversation,
     switchConversation,
     deleteConversation,
     updateConversationTitle,
