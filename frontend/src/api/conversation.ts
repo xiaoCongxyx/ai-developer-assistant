@@ -1,0 +1,17 @@
+import request from '@/utils/request'
+
+export type ConversationDto = {
+  id: number
+  user_id: number
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+export const createConversationApi = (title = '新对话') => {
+  return request.post<ConversationDto, ConversationDto>('/conversations', { title })
+}
+
+export const listConversationsApi = () => {
+  return request.get<ConversationDto[], ConversationDto[]>('/conversations')
+}

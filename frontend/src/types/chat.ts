@@ -36,6 +36,9 @@ export interface Message {
 export interface Conversation {
   id: string
 
+  /** 后端 conversations.id；未同步前为空 */
+  serverId?: number
+
   title: string
 
   createdAt: string
