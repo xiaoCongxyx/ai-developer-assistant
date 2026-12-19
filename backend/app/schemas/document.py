@@ -41,3 +41,5 @@ class DocumentResponse(BaseModel):
 
     created_at: datetime
     updated_at: datetime
+    # 处理结束时间；pending/processing 为 null
+    processed_at: datetime | None = None
