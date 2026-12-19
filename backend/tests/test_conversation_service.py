@@ -1,9 +1,14 @@
-"""会话 Service：创建与按 user_id 隔离列表（不连真实 DB）。"""
+"""会话 Service：创建、列表、消息归属校验（不连真实 DB）。"""
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
-from app.services.conversation import create_conversation, list_conversations
+from app.services.conversation import (
+    add_message,
+    create_conversation,
+    list_conversations,
+    list_messages,
+)
 
 
 class TestConversationService(unittest.TestCase):
@@ -28,5 +33,24 @@ class TestConversationService(unittest.TestCase):
         list_conversations(db, user_id=7)
 
         db.execute.assert_called_once()
-        # where 子句带在 select 上；至少确保调用了 execute
         self.assertTrue(db.execute.called)
+
+    @patch("app.services.conversation.get_conversation_for_user")
+    def test_add_message_rejects_missing_conversation(self, mock_get: MagicMock):
+        mock_get.return_value = None
+        with self.assertRaises(ValueError) as ctx:
+            add_message(MagicMock(), conversation_id=1, user_id=1, role="user", content="hi")
+        self.assertIn("无权", str(ctx.exception))
+
+    @patch("app.services.conversation.get_conversation_for_user")
+    def test_add_message_rejects_bad_role(self, mock_get: MagicMock):
+        mock_get.return_value = MagicMock(id=9)
+        with self.assertRaises(ValueError) as ctx:
+            add_message(MagicMock(), conversation_id=9, user_id=1, role="hacker", content="x")
+        self.assertIn("role", str(ctx.exception))
+
+    @patch("app.services.conversation.get_conversation_for_user")
+    def test_list_messages_requires_ownership(self, mock_get: MagicMock):
+        mock_get.return_value = None
+        with self.assertRaises(ValueError):
+            list_messages(MagicMock(), conversation_id=1, user_id=2)
