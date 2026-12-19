@@ -12,6 +12,8 @@ const readyError = ref('')
 const readyLoading = ref(false)
 
 /** 软指标告警：不代表 /ready 失败，只提示去运维页处理 */
+const PENDING_BACKLOG_WARN = 10
+
 const queueWarning = computed(() => {
   const q = ready.value?.queue
   if (!q || q.error) return ''
@@ -20,6 +22,10 @@ const queueWarning = computed(() => {
   }
   if ((q.dead ?? 0) > 0) {
     return `死信积压 ${q.dead} 条，可前往队列运维重放或清理。`
+  }
+  // pending 少量是正常排队；超过阈值再提示，避免上传 1 份就刷黄条
+  if ((q.pending ?? 0) >= PENDING_BACKLOG_WARN) {
+    return `待处理文档 ${q.pending} 条（≥${PENDING_BACKLOG_WARN}），可前往队列运维查看吞吐。`
   }
   return ''
 })
