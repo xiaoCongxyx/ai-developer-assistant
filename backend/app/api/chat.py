@@ -2,12 +2,13 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from redis import Redis
 from sqlalchemy.orm import Session
 
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat import chat, chat_stream
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, get_redis_client
 from app.models.user import User
 from app.services.chat_service import ChatService
 from app.services.conversation import add_message
@@ -16,6 +17,7 @@ from app.services.retrieval import RetrievalService
 from app.services.prompt_builder import PromptBuilder
 from app.services.vector_store import VectorStoreService
 from app.core.config import settings
+from app.core.rate_limit import consume_chat_quota
 from app.providers.qdrant_vector_store import QdrantVectorStore
 from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
 from app.services.tools import set_retrieval_service
@@ -73,6 +75,7 @@ async def chat_api(
     request: ChatRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    redis_client: Redis = Depends(get_redis_client),
 ):
     """
     一次性问答接口：检索 → 生成 → 完整返回。
@@ -80,6 +83,8 @@ async def chat_api(
     需要登录，避免匿名刷模型与检索。
     可选 conversation_id：成功后把本轮 user/assistant 写入会话。
     """
+    # 按用户限流：保护模型成本与上游配额；Redis 故障时函数内部放行
+    consume_chat_quota(redis_client, user.id)
 
     chat_service = get_chat_service()
     content, references = await chat_service.chat(
@@ -122,12 +127,15 @@ async def chat_stream_api(
     request: ChatRequest,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    redis_client: Redis = Depends(get_redis_client),
 ):
     """
     流式问答接口：逐字返回，响应更快、体验更好。
 
     可选 conversation_id：整段推送结束后再落库（流中途不宜再抛 HTTP 错误）。
     """
+    # 与 /chat 共用配额，避免只刷 stream 绕过限流
+    consume_chat_quota(redis_client, user.id)
 
     chat_service = get_chat_service()
 

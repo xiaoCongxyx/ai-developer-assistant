@@ -136,5 +136,5 @@ cd frontend && npm ci && npm run type-check
 
 cd backend
 # 需具备 Settings 所需环境变量（或已有 .env）
-python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit tests.test_job_queue -v
+python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit tests.test_chat_rate_limit tests.test_job_queue -v
 ```

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     LOGIN_FAIL_LIMIT: int = 5
     LOGIN_FAIL_WINDOW_SECONDS: int = 60
 
+    # 聊天限流：每用户在窗口内最多 CHAT_RATE_LIMIT 次（含 stream）
+    CHAT_RATE_LIMIT: int = 30
+    CHAT_RATE_WINDOW_SECONDS: int = 60
+
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
     DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"

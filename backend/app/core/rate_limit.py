@@ -50,3 +50,32 @@ def clear_login_failures(redis_client: Redis, username: str) -> None:
         redis_client.delete(_login_fail_key(username))
     except Exception:
         logger.exception("rate_limit_clear_failed username=%s", username)
+
+
+def _chat_rate_key(user_id: int) -> str:
+    """Redis 键：用户聊天请求计数（固定窗口）。"""
+    return f"chat:rate:{user_id}"
+
+
+def consume_chat_quota(redis_client: Redis, user_id: int) -> None:
+    """
+    占用一次聊天配额；超限抛 429。
+
+    实现：INCR + 首次设置 TTL（固定窗口）。
+    Redis 异常时放行，避免限流把主链路打挂（和登录限流同一取舍）。
+    面试点：限流是保护，不是强一致业务；依赖故障时选择降级放行。
+    """
+    key = _chat_rate_key(user_id)
+    try:
+        count = redis_client.incr(key)
+        if count == 1:
+            redis_client.expire(key, settings.CHAT_RATE_WINDOW_SECONDS)
+        if count > settings.CHAT_RATE_LIMIT:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="请求过于频繁，请稍后再试",
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("chat_rate_limit_failed user_id=%s", user_id)
