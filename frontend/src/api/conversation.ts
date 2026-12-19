@@ -15,3 +15,17 @@ export const createConversationApi = (title = '新对话') => {
 export const listConversationsApi = () => {
   return request.get<ConversationDto[], ConversationDto[]>('/conversations')
 }
+
+export type MessageDto = {
+  id: number
+  conversation_id: number
+  role: string
+  content: string
+  created_at: string
+}
+
+export const listMessagesApi = (conversationId: number) => {
+  return request.get<MessageDto[], MessageDto[]>(
+    `/conversations/${conversationId}/messages`,
+  )
+}
