@@ -56,7 +56,10 @@ export const useChatStore = defineStore('chat', () => {
               }),
             ],
           }))
-          currentConversationId.value = conversations.value[0]!.id
+          const firstId = conversations.value[0]!.id
+          currentConversationId.value = firstId
+          // 立刻灌当前会话历史，避免还要再点一次切换
+          await switchConversation(firstId)
           return
         }
       } catch (error) {
