@@ -11,6 +11,7 @@ from app.models.document_content import DocumentContent
 from app.models.document_chunk import DocumentChunk
 from app.models.prompt import Prompt
 from app.models.user import User
+from app.models.conversation import Conversation, Message
 
 __all__ = [
     "KnowledgeBase",
@@ -19,4 +20,6 @@ __all__ = [
     "DocumentChunk",
     "Prompt",
     "User",
+    "Conversation",
+    "Message",
 ]
