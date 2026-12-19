@@ -15,6 +15,8 @@ export interface ChatRequest {
   history: ChatMessage[]
   // 不传时后端不按知识库过滤，会在全部知识库中检索。
   knowledge_base_id?: number
+  /** 可选；传入后端会话 id 时流式结束后会落库本轮消息 */
+  conversation_id?: number
 }
 
 export interface ChatResponse {
