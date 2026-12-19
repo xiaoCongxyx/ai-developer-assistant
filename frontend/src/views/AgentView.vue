@@ -87,6 +87,8 @@ const DEMO_WORKFLOW_STEPS: WorkflowStep[] = [
 async function runDemoWorkflow() {
   if (workflowRunning.value) return
   workflowRunning.value = true
+  const workflowStarted = performance.now()
+  let workflowOk = true
   try {
     let previousContent = ''
 
@@ -132,10 +134,18 @@ async function runDemoWorkflow() {
           detail,
           Math.round(performance.now() - started),
         )
+        workflowOk = false
         return
       }
     }
   } finally {
+    // 端到端合计：成功或中断都记一条，便于观察整条工作流耗时
+    pushTrace(
+      'workflow',
+      workflowOk,
+      workflowOk ? '示例工作流完成' : '示例工作流中断',
+      Math.round(performance.now() - workflowStarted),
+    )
     workflowRunning.value = false
   }
 }
@@ -425,7 +435,7 @@ onMounted(async () => {
             <el-tag :type="step.ok ? 'success' : 'danger'" size="small">
               {{ step.ok ? '成功' : '失败' }}
             </el-tag>
-            <code>{{ step.toolName }}</code>
+            <code>{{ step.toolName === 'workflow' ? '工作流合计' : step.toolName }}</code>
             <span class="muted">{{ step.at }}</span>
             <span v-if="step.durationMs != null" class="muted">{{ step.durationMs }} ms</span>
           </span>
