@@ -245,14 +245,37 @@ class ChatService:
     async def _history_summary_if_needed(
         self,
         history: list[ChatMessage],
+        db: Session | None = None,
+        conversation_id: int | None = None,
     ) -> str | None:
-        """超长历史时摘要被截断部分；失败/无需截断返回 None（走静态说明）。"""
+        """
+        超长历史时摘要被截断部分；失败/无需截断返回 None（走静态说明）。
+
+        有 conversation_id 且库里已有 summary → 复用，省一次模型调用；
+        新生成成功则写回 conversations.summary（最简缓存，暂不按消息数失效）。
+        """
         max_n = settings.CHAT_HISTORY_MAX_MESSAGES
         if max_n <= 0 or len(history) <= max_n:
             return None
+
+        from app.models.conversation import Conversation
+
+        conv = None
+        if db is not None and conversation_id is not None:
+            conv = db.get(Conversation, conversation_id)
+            if conv is not None and (conv.summary or "").strip():
+                return conv.summary.strip()
+
         omitted = history[:-max_n]
         summary = await summarize_omitted_history(omitted)
-        return summary or None
+        if not summary:
+            return None
+
+        if conv is not None:
+            conv.summary = summary
+            db.commit()
+
+        return summary
 
     async def chat(
         self,
@@ -260,6 +283,7 @@ class ChatService:
         message: str,
         history: list[ChatMessage],
         knowledge_base_id: int | None = None,
+        conversation_id: int | None = None,
     ) -> tuple[str, list]:
         """
         完整返回模式。
@@ -273,7 +297,9 @@ class ChatService:
             raise ValueError("默认 Prompt 不存在")
 
         # 第一次只放规则、历史和当前问题。检索结果稍后作为工具消息进入。
-        history_summary = await self._history_summary_if_needed(history)
+        history_summary = await self._history_summary_if_needed(
+            history, db=db, conversation_id=conversation_id,
+        )
         messages = self.prompt_builder.build_messages(
             system_prompt=default_prompt.content,
             history=history,
@@ -449,7 +475,8 @@ class ChatService:
         db: Session, 
         message: str, 
         history: list[ChatMessage], 
-        knowledge_base_id: int | None = None, 
+        knowledge_base_id: int | None = None,
+        conversation_id: int | None = None,
     ):
         """
         流式返回模式。
@@ -464,7 +491,9 @@ class ChatService:
             raise ValueError("默认 Prompt 不存在")
 
         # 第一次只放规则、历史和当前问题。检索结果稍后作为工具消息进入。
-        history_summary = await self._history_summary_if_needed(history)
+        history_summary = await self._history_summary_if_needed(
+            history, db=db, conversation_id=conversation_id,
+        )
         messages = self.prompt_builder.build_messages(
             system_prompt=default_prompt.content,
             history=history,

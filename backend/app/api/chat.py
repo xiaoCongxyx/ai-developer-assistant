@@ -91,7 +91,8 @@ async def chat_api(
         db=db,
         message=request.message,
         history=request.history,
-        knowledge_base_id=request.knowledge_base_id
+        knowledge_base_id=request.knowledge_base_id,
+        conversation_id=request.conversation_id,
     )
 
     if request.conversation_id is not None:
@@ -146,6 +147,7 @@ async def chat_stream_api(
             message=request.message,
             history=request.history,
             knowledge_base_id=request.knowledge_base_id,
+            conversation_id=request.conversation_id,
         ):
             parts.append(chunk)
             yield chunk
