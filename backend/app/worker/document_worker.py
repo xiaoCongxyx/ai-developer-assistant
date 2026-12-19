@@ -61,7 +61,16 @@ async def run_forever() -> None:
             )
             if job_id is None:
                 continue
-            logger.info("document_job_dequeued document_id=%s", job_id)
+            logger.info(
+                json.dumps(
+                    {
+                        "event": "document_job_dequeued",
+                        "document_id": job_id,
+                        "worker_id": worker_id,
+                    },
+                    ensure_ascii=False,
+                )
+            )
             started = time.perf_counter()
             try:
                 await process_document_task(job_id)
