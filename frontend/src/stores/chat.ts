@@ -84,6 +84,19 @@ export const useChatStore = defineStore('chat', () => {
       }
     }
 
+    // 与后端会话列表对账：清掉库里已不存在的 serverId，避免刷新时 GET messages 404 刷屏
+    try {
+      const remoteList = await listConversationsApi()
+      const remoteIds = new Set(remoteList.map((item) => item.id))
+      for (const conv of conversations.value) {
+        if (conv.serverId != null && !remoteIds.has(conv.serverId)) {
+          delete conv.serverId
+        }
+      }
+    } catch {
+      // 未登录或列表失败：跳过对账，仍可本地聊
+    }
+
     // 本地有缓存也要对「当前会话」再灌一次后端历史（有 serverId 才拉）
     // 面试点：localStorage 是缓存，服务端是权威；冷启动对齐当前会话即可，其它仍懒加载
     const currentId = currentConversationId.value
@@ -176,6 +189,13 @@ export const useChatStore = defineStore('chat', () => {
               }),
             ]
     } catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status
+      // 会话已删/越权映射 404：清掉脏 serverId，下次 ensure 时重建，避免反复 404
+      if (status === 404) {
+        delete conversation.serverId
+        console.warn('后端会话不存在或无权访问，已清除本地 serverId，沿用本地消息')
+        return
+      }
       console.error('拉取会话历史失败，沿用本地消息', error)
     }
   }
