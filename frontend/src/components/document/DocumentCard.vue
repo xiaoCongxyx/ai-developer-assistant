@@ -18,6 +18,11 @@ const emit = defineEmits<{
 
 // 格式化文件大小：统一单位显示
 const friendlySize = computed(() => formatSize(props.item.file_size))
+// 有完成时间才展示，避免 pending 占位
+const processedLabel = computed(() => {
+  if (!props.item.processed_at) return ''
+  return new Date(props.item.processed_at).toLocaleString('zh-CN', { hour12: false })
+})
 // 仅失败状态可重试
 const canRetry = computed(() => props.item.status === 'failed')
 // 重试中防重复提交
@@ -68,6 +73,7 @@ const formatSize = (bytes: number): string => {
         <div class="document-meta">
           <span>{{ item.file_type.toUpperCase() }}</span>
           <span>{{ friendlySize }}</span>
+          <span v-if="processedLabel">完成 {{ processedLabel }}</span>
         </div>
       </div>
 

@@ -15,4 +15,6 @@ export interface Document {
   error_message: string | null
   created_at: string
   updated_at: string
+  /** 处理结束时间；pending/processing 为 null */
+  processed_at: string | null
 }
