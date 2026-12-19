@@ -15,19 +15,26 @@ def _login_fail_key(username: str) -> str:
     return f"login:fail:{username}"
 
 def ensure_login_not_blocked(redis_client: Redis, username: str) -> None:
-    """若已超限则由调用方转成 HTTP 429；Redis 异常时放行。"""
+    """若已超限则抛 429；带 Retry-After（秒）。Redis 异常时放行。"""
+    key = _login_fail_key(username)
     try:
         # 获取登录失败次数
-        raw = redis_client.get(_login_fail_key(username))
+        raw = redis_client.get(key)
     except Exception:
         logger.exception("rate_limit_check_failed username=%s", username)
         return
 
     # 如果登录失败次数超过限制，则抛出 429 错误
     if raw is not None and int(raw) >= settings.LOGIN_FAIL_LIMIT:
+        try:
+            ttl = int(redis_client.ttl(key) or 0)
+        except Exception:
+            ttl = 0
+        retry_after = ttl if ttl > 0 else settings.LOGIN_FAIL_WINDOW_SECONDS
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="登录尝试过多，请稍后再试",
+            headers={"Retry-After": str(retry_after)},
         )
 
 def record_login_failure(redis_client: Redis, username: str) -> None:

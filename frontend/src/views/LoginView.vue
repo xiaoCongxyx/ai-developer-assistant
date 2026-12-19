@@ -38,15 +38,25 @@ async function handleSubmit() {
   } catch (error: unknown) {
     console.error('登录失败', error)
     const err = error as {
-      response?: { status?: number; data?: { detail?: unknown } }
+      response?: {
+        status?: number
+        data?: { detail?: unknown }
+        headers?: Record<string, unknown>
+      }
     }
     const status = err.response?.status
     const detail = err.response?.data?.detail
+    const retryAfterRaw = err.response?.headers?.['retry-after']
+    const retryAfter = Number(retryAfterRaw)
 
     if (status === 429) {
-      // 与后端登录限流文案对齐，避免被误当成密码错误。
-      errorMessage.value =
+      // 与后端登录限流文案对齐；有 Retry-After 则带上秒数
+      const base =
         typeof detail === 'string' ? detail : '登录尝试过多，请稍后再试'
+      errorMessage.value =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? `${base}（请 ${retryAfter} 秒后再试）`
+          : base
     } else if (status === 401) {
       errorMessage.value = '用户名或密码错误'
     } else {

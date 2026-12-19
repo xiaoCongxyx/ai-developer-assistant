@@ -14,11 +14,13 @@ class TestLoginRateLimit(unittest.TestCase):
     def test_blocked_when_count_reaches_limit(self):
         redis_client = MagicMock()
         redis_client.get.return_value = "5"  # 默认 LOGIN_FAIL_LIMIT=5
+        redis_client.ttl.return_value = 37
 
         with self.assertRaises(HTTPException) as ctx:
             ensure_login_not_blocked(redis_client, "alice")
 
         self.assertEqual(ctx.exception.status_code, 429)
+        self.assertEqual(ctx.exception.headers.get("Retry-After"), "37")
 
     def test_not_blocked_when_under_limit(self):
         redis_client = MagicMock()
