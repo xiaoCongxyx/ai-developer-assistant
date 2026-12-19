@@ -121,3 +121,11 @@ class Document(Base):
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+    # 处理完成时间；pending/processing 时为 None，completed/failed 时由业务写入。
+    # 可空列：已有行不必回填，Alembic 加列对存量库更安全。
+    processed_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+        default=None,
+    )
