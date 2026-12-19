@@ -22,6 +22,14 @@ _TRYABLE_TOOLS = {
     "search_knowledge_base",
 }
 
+# 会打模型 / 检索的工具才占聊天限流配额；纯本地轻量工具不计入
+_RATE_LIMITED_TOOLS = {
+    "explain_code",
+    "generate_code",
+    "search_knowledge_base",
+    "list_documents",
+}
+
 
 def _agent_parameters(name: str, parameters: dict) -> dict:
     """
@@ -93,9 +101,6 @@ async def execute_tool(
     检索若带了 knowledge_base_id，直接传给工具；
     不带则搜索全部知识库。这里不做聊天侧的自动注入。
     """
-    # 与 /chat 共用用户配额，避免只刷 Agent 试跑绕过限流
-    consume_chat_quota(redis_client, user.id)
-
     if request.name not in _TRYABLE_TOOLS:
         raise HTTPException(
             status_code=400,
@@ -103,6 +108,10 @@ async def execute_tool(
         )
     if tool_registry.get(request.name) is None:
         raise HTTPException(status_code=404, detail="工具不存在")
+
+    # 轻量工具（时间、截断）不占配额；模型/检索类与 /chat 共用，防刷
+    if request.name in _RATE_LIMITED_TOOLS:
+        consume_chat_quota(redis_client, user.id)
 
     content, references = await execute_registered_tool(
         request.name,
