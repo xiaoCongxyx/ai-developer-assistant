@@ -32,6 +32,19 @@ class PromptBuilder:
         ]
         max_n = settings.CHAT_HISTORY_MAX_MESSAGES
         recent = history[-max_n:] if max_n > 0 else history
+
+        # 发生截断时告知模型，避免它以为这就是全部上下文
+        if max_n > 0 and len(history) > max_n:
+            messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "（更早的对话已省略，仅保留最近若干轮。"
+                        "若与更早内容冲突，以用户最新表述为准。）"
+                    ),
+                }
+            )
+
         messages.extend(
             {
                 "role": item.role,
