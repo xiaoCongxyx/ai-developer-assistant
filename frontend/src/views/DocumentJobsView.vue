@@ -5,6 +5,7 @@ import {
   getDocumentJobStats,
   getDeadLetter,
   replayDeadLetter,
+  replayDeadLetterById,
   purgeMissingDeadLetter,
   removeDeadLetterItem,
   type DocumentJobStats,
@@ -155,6 +156,28 @@ async function onPurgeMissing() {
   }
 }
 
+async function onReplayRow(row: DeadLetterItem) {
+  if (row.missing) return
+  const ok = await confirmAction(
+    `将文档 ${row.document_id} 从死信取出：重置为 pending 并入主队列，是否继续？`,
+    '重放此条',
+  )
+  if (!ok) return
+
+  acting.value = true
+  try {
+    const res = await replayDeadLetterById(row.document_id)
+    ElMessage.success(`已重放文档 ${res.document_id}`)
+    await refresh()
+  } catch (error) {
+    console.error(error)
+    ElMessage.error(errorDetail(error) || '重放失败')
+    await refresh()
+  } finally {
+    acting.value = false
+  }
+}
+
 async function onRemoveRow(row: DeadLetterItem) {
   if (!row.missing) return
   const ok = await confirmAction(
@@ -293,7 +316,7 @@ onUnmounted(() => {
         </template>
       </el-table-column>
       <el-table-column prop="error_message" label="错误" min-width="180" show-overflow-tooltip />
-      <el-table-column label="操作" width="100" fixed="right">
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="row.missing"
@@ -304,7 +327,15 @@ onUnmounted(() => {
           >
             清除
           </el-button>
-          <span v-else class="muted">—</span>
+          <el-button
+            v-else
+            link
+            type="primary"
+            :loading="acting"
+            @click="onReplayRow(row)"
+          >
+            重放
+          </el-button>
         </template>
       </el-table-column>
     </el-table>

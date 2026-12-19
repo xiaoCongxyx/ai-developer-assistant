@@ -47,12 +47,20 @@ export const getDeadLetter = async (limit = 50) => {
   )
 }
 
-/** 从死信重放一条：重置 pending 并入主队列 */
+/** 从死信重放一条：重置 pending 并入主队列（FIFO 队头） */
 export const replayDeadLetter = async () => {
   return await request.post<
     { document_id: number; status: string },
     { document_id: number; status: string }
   >('/document-jobs/dead-letter/replay')
+}
+
+/** 按文档 id 从死信重放一条（运维挑单条，不必先弹出队头） */
+export const replayDeadLetterById = async (documentId: number) => {
+  return await request.post<
+    { document_id: number; status: string },
+    { document_id: number; status: string }
+  >(`/document-jobs/dead-letter/${documentId}/replay`)
 }
 
 /** 批量清理 DB 已不存在的幽灵死信项 */
