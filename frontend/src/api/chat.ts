@@ -68,8 +68,14 @@ export const streamChatMessage = async (
     // fetch 没有 axios 的 response.status；挂到 Error 上供页面分支（如 429 限流）
     const err = new Error(detail || `HTTP ERROR: ${response.status}`) as Error & {
       status?: number
+      retryAfter?: number
     }
     err.status = response.status
+    const retryAfterRaw = response.headers.get('Retry-After')
+    if (retryAfterRaw) {
+      const n = Number(retryAfterRaw)
+      if (Number.isFinite(n) && n > 0) err.retryAfter = n
+    }
     throw err
   }
 

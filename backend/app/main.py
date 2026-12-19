@@ -57,8 +57,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    # 允许前端 JS 读取 Request ID（默认自定义头对脚本不可见）。
-    expose_headers=["X-Request-ID"],
+    # 允许前端 JS 读取这些头（默认非简单响应对脚本不可见）。
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 # 后注册的中间件更靠外：先拿到请求、最后写访问日志。
 app.add_middleware(RequestLoggingMiddleware)

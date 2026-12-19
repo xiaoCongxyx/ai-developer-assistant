@@ -168,14 +168,17 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
     console.error(error)
 
-    const status = (error as { status?: number })?.status
+    const status = (error as { status?: number; retryAfter?: number })?.status
+    const retryAfter = (error as { retryAfter?: number })?.retryAfter
     const backendMessage =
       error instanceof Error && error.message ? error.message : ''
 
-    // 429：限流，文案与后端对齐；其它错误仍展示具体原因或通用回落
+    // 429：限流，尽量带上 Retry-After 秒数；其它错误仍展示具体原因或通用回落
     const message =
       status === 429
-        ? backendMessage || '请求过于频繁，请稍后再试'
+        ? retryAfter
+          ? `${backendMessage || '请求过于频繁'}（请 ${retryAfter} 秒后再试）`
+          : backendMessage || '请求过于频繁，请稍后再试'
         : backendMessage || '服务器连接失败，请稍后重试。'
 
     chatStore.replaceLoadingMessage(message)
