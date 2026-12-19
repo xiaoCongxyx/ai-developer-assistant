@@ -51,6 +51,13 @@ function pushTrace(toolName: string, ok: boolean, summary: string) {
   ]
 }
 
+/** axios 错误优先展示后端 detail，没有再回落通用文案（便于联调 / 限流提示） */
+function apiErrorDetail(error: unknown, fallback: string): string {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })
+    ?.response?.data?.detail
+  return typeof detail === 'string' && detail.trim() ? detail : fallback
+}
+
 // Workflow as data：步骤声明与执行引擎分离，加步骤改配置而不是改控制流。
 type WorkflowStep =
   | {
@@ -105,7 +112,11 @@ async function runDemoWorkflow() {
         )
       } catch (error) {
         console.error(`示例工作流第 ${stepNo} 步失败`, error)
-        pushTrace(step.toolName, false, `第 ${stepNo} 步失败：${step.toolName}`)
+        const detail = apiErrorDetail(
+          error,
+          `第 ${stepNo} 步失败：${step.toolName}`,
+        )
+        pushTrace(step.toolName, false, detail)
         return
       }
     }
@@ -158,8 +169,8 @@ async function runCodeAgent() {
     pushTrace(toolName, true, response.content.trim().slice(0, 80) || '(空结果)')
   } catch (error) {
     console.error('Code Agent 运行失败', error)
-    codeAgentError.value = '运行失败，请确认后端已启动'
-    pushTrace(toolName, false, 'Code Agent 运行失败')
+    codeAgentError.value = apiErrorDetail(error, '运行失败，请确认后端已启动')
+    pushTrace(toolName, false, codeAgentError.value)
   } finally {
     codeAgentRunning.value = false
   }
@@ -242,8 +253,9 @@ async function handleTry(tool: ToolSummary) {
     pushTrace(tool.name, true, preview)
   } catch (error) {
     console.error('试跑失败', error)
-    runErrors.value[tool.name] = '试跑失败，请确认后端已启动'
-    pushTrace(tool.name, false, '试跑失败，请确认后端已启动')
+    const detail = apiErrorDetail(error, '试跑失败，请确认后端已启动')
+    runErrors.value[tool.name] = detail
+    pushTrace(tool.name, false, detail)
   } finally {
     runningName.value = ''
   }
@@ -264,7 +276,7 @@ onMounted(async () => {
     }
   } catch (error) {
     console.error('加载工具列表失败', error)
-    loadError.value = '工具列表加载失败，请确认后端已启动'
+    loadError.value = apiErrorDetail(error, '工具列表加载失败，请确认后端已启动')
   } finally {
     loading.value = false
   }
