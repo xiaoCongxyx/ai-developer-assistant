@@ -29,6 +29,8 @@ interface TraceStep {
   ok: boolean
   summary: string
   at: string
+  /** 单步耗时（ms）；参数校验失败等未发请求的步骤可为空 */
+  durationMs?: number
 }
 
 let traceSeq = 0
@@ -37,7 +39,12 @@ const workflowRunning = ref(false)
 // 示例工作流的可选范围；空字符串表示不限制知识库。
 const workflowKnowledgeBaseId = ref('')
 
-function pushTrace(toolName: string, ok: boolean, summary: string) {
+function pushTrace(
+  toolName: string,
+  ok: boolean,
+  summary: string,
+  durationMs?: number,
+) {
   traceSeq += 1
   runTrace.value = [
     {
@@ -46,6 +53,7 @@ function pushTrace(toolName: string, ok: boolean, summary: string) {
       ok,
       summary,
       at: new Date().toLocaleTimeString(),
+      durationMs,
     },
     ...runTrace.value,
   ]
@@ -102,6 +110,7 @@ async function runDemoWorkflow() {
         }
       }
 
+      const started = performance.now()
       try {
         const result = await executeTool(step.toolName, args)
         previousContent = result.content
@@ -109,6 +118,7 @@ async function runDemoWorkflow() {
           step.toolName,
           true,
           result.content.trim().slice(0, 80) || '(空结果)',
+          Math.round(performance.now() - started),
         )
       } catch (error) {
         console.error(`示例工作流第 ${stepNo} 步失败`, error)
@@ -116,7 +126,12 @@ async function runDemoWorkflow() {
           error,
           `第 ${stepNo} 步失败：${step.toolName}`,
         )
-        pushTrace(step.toolName, false, detail)
+        pushTrace(
+          step.toolName,
+          false,
+          detail,
+          Math.round(performance.now() - started),
+        )
         return
       }
     }
@@ -163,14 +178,25 @@ async function runCodeAgent() {
       ? { code: input, language: codeAgentLanguage.value.trim() || 'python' }
       : { requirement: input, language: codeAgentLanguage.value.trim() || 'python' }
 
+  const started = performance.now()
   try {
     const response = await executeTool(toolName, args)
     codeAgentResult.value = response.content
-    pushTrace(toolName, true, response.content.trim().slice(0, 80) || '(空结果)')
+    pushTrace(
+      toolName,
+      true,
+      response.content.trim().slice(0, 80) || '(空结果)',
+      Math.round(performance.now() - started),
+    )
   } catch (error) {
     console.error('Code Agent 运行失败', error)
     codeAgentError.value = apiErrorDetail(error, '运行失败，请确认后端已启动')
-    pushTrace(toolName, false, codeAgentError.value)
+    pushTrace(
+      toolName,
+      false,
+      codeAgentError.value,
+      Math.round(performance.now() - started),
+    )
   } finally {
     codeAgentRunning.value = false
   }
@@ -244,18 +270,19 @@ async function handleTry(tool: ToolSummary) {
 
   runningName.value = tool.name
   runErrors.value[tool.name] = ''
+  const started = performance.now()
   try {
     const response = await executeTool(tool.name, built)
     runResults.value[tool.name] = response.content
     // 检索会带 references；其他工具通常是 null，按空列表展示。
     runReferences.value[tool.name] = response.references ?? []
     const preview = response.content.trim().slice(0, 80) || '(空结果)'
-    pushTrace(tool.name, true, preview)
+    pushTrace(tool.name, true, preview, Math.round(performance.now() - started))
   } catch (error) {
     console.error('试跑失败', error)
     const detail = apiErrorDetail(error, '试跑失败，请确认后端已启动')
     runErrors.value[tool.name] = detail
-    pushTrace(tool.name, false, detail)
+    pushTrace(tool.name, false, detail, Math.round(performance.now() - started))
   } finally {
     runningName.value = ''
   }
@@ -400,6 +427,7 @@ onMounted(async () => {
             </el-tag>
             <code>{{ step.toolName }}</code>
             <span class="muted">{{ step.at }}</span>
+            <span v-if="step.durationMs != null" class="muted">{{ step.durationMs }} ms</span>
           </span>
           <p class="run-trace__summary">{{ step.summary }}</p>
         </li>
