@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -142,6 +144,8 @@ def retry_document(db: Session, document: Document) -> Document:
     document.status = new_status.value
     # 列是 NOT NULL + 默认 ""；写 None 会在 commit 时触发数据库约束错误。
     document.error_message = ""
+    # 重新排队：清空上次完成时间，避免运维看到旧 processed_at
+    document.processed_at = None
 
     try:
         # 5. 提交事务
@@ -322,6 +326,7 @@ def mark_document_failed(db: Session, document: Document, error_message: str) ->
 
     document.status = new_status.value
     document.error_message = error_message[:200]
+    document.processed_at = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(document)

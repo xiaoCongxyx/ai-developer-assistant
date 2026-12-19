@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -162,6 +163,7 @@ async def process_document(
             target=DocumentStatus.COMPLETED,
         ).value
         document.error_message = ""
+        document.processed_at = datetime.now(timezone.utc)
         db.commit()
 
         logger.info(
@@ -201,6 +203,7 @@ async def process_document(
                     target=DocumentStatus.FAILED,
                 ).value
                 document.error_message = str(exc)[:200]
+                document.processed_at = datetime.now(timezone.utc)
                 db.commit()
             except Exception as commit_err:
                 logger.error(
