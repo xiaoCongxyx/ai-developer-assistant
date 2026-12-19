@@ -102,8 +102,11 @@ async def run_forever() -> None:
                     enqueue_document_dead_letter(redis_client, job_id)
                 except Exception:
                     logger.exception(
-                        "document_job_dead_letter_failed document_id=%s",
-                        job_id,
+                        _job_log(
+                            "document_job_dead_letter_failed",
+                            document_id=job_id,
+                            worker_id=worker_id,
+                        )
                     )
     finally:
         redis_client.close()
