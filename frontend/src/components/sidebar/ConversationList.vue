@@ -10,7 +10,7 @@ const createChat = () => {
 }
 
 const handleSelect = (id: string) => {
-  chatStore.switchConversation(id)
+  void chatStore.switchConversation(id)
 }
 
 const handleDelete = (id: string) => {

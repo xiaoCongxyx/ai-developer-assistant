@@ -1,5 +1,5 @@
 import type { Message, Conversation } from "@/types/chat";
-import { createConversationApi } from "@/api/conversation";
+import { createConversationApi, listMessagesApi } from "@/api/conversation";
 import { createMessage } from "@/utils/chat";
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
@@ -111,14 +111,36 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  // 切换会话
-  const switchConversation = (conversationId: string) => {
-    const conversation = conversations.value.find(item => item.id === conversationId)
+  // 切换会话：有 serverId 时从后端灌历史（失败则沿用本地）
+  const switchConversation = async (conversationId: string) => {
+    const conversation = conversations.value.find((item) => item.id === conversationId)
 
-    if(!conversation) return;
+    if (!conversation) return
 
     currentConversationId.value = conversation.id
 
+    if (!conversation.serverId) return
+
+    try {
+      const remoteMessages = await listMessagesApi(conversation.serverId)
+      const mapped = remoteMessages
+        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .map((m) =>
+          createMessage(m.role === 'assistant' ? 'assistant' : 'user', m.content, {
+            createdAt: m.created_at,
+          }),
+        )
+      conversation.messages =
+        mapped.length > 0
+          ? mapped
+          : [
+              createMessage('assistant', '欢迎使用 AI Developer Assistant', {
+                isWelcome: true,
+              }),
+            ]
+    } catch (error) {
+      console.error('拉取会话历史失败，沿用本地消息', error)
+    }
   }
 
   // 删除会话
