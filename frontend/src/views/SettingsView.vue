@@ -10,9 +10,14 @@ const loadError = ref('')
 const ready = ref<ReadyResponse | null>(null)
 const readyError = ref('')
 const readyLoading = ref(false)
+const lastReadyAt = ref<Date | null>(null)
 
 const READY_AUTO_REFRESH_MS = 15_000
 let readyTimer: ReturnType<typeof setInterval> | null = null
+
+function formatReadyTime(date: Date): string {
+  return date.toLocaleTimeString('zh-CN', { hour12: false })
+}
 
 /** 软指标告警：不代表 /ready 失败，只提示去运维页处理 */
 const PENDING_BACKLOG_WARN = 10
@@ -48,11 +53,14 @@ async function loadReady(options?: { silent?: boolean }) {
   readyError.value = ''
   try {
     ready.value = await getReady()
+    // 仅成功时更新，避免失败后显示假新鲜时间
+    lastReadyAt.value = new Date()
   } catch (error: unknown) {
     const axiosError = error as { response?: { data?: ReadyResponse } }
     // 503 时后端仍返回 checks，优先展示分项，而不是只显示「加载失败」。
     if (axiosError.response?.data?.checks) {
       ready.value = axiosError.response.data
+      lastReadyAt.value = new Date()
       return
     }
     console.error('加载就绪状态失败', error)
@@ -107,7 +115,12 @@ onUnmounted(() => {
         <h2>系统设置</h2>
         <p>只读查看当前运行环境。API Key 不会下发到浏览器。</p>
       </div>
-      <el-button :loading="readyLoading" @click="loadReady">刷新就绪状态</el-button>
+      <div class="header-toolbar">
+        <span v-if="lastReadyAt" class="last-refreshed">
+          上次刷新 {{ formatReadyTime(lastReadyAt) }}
+        </span>
+        <el-button :loading="readyLoading" @click="loadReady()">刷新就绪状态</el-button>
+      </div>
     </div>
 
     <div v-if="loading" class="loading-container">
@@ -250,6 +263,19 @@ onUnmounted(() => {
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: 14px;
+}
+
+.header-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+.last-refreshed {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
 }
 
 .loading-container {
