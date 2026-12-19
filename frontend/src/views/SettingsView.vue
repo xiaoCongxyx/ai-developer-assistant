@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { getReady, type ReadyResponse } from '@/api/health'
 import { getPublicSettings, type PublicSettings } from '@/api/settings'
 
@@ -10,6 +10,9 @@ const loadError = ref('')
 const ready = ref<ReadyResponse | null>(null)
 const readyError = ref('')
 const readyLoading = ref(false)
+
+const READY_AUTO_REFRESH_MS = 15_000
+let readyTimer: ReturnType<typeof setInterval> | null = null
 
 /** 软指标告警：不代表 /ready 失败，只提示去运维页处理 */
 const PENDING_BACKLOG_WARN = 10
@@ -39,8 +42,9 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'qdrant_collection_name', label: 'Collection', hint: '文档片段所在的集合名' },
 ]
 
-async function loadReady() {
-  readyLoading.value = true
+async function loadReady(options?: { silent?: boolean }) {
+  // 定时静默刷新不抢手动按钮的 loading，避免按钮一直转圈
+  if (!options?.silent) readyLoading.value = true
   readyError.value = ''
   try {
     ready.value = await getReady()
@@ -54,8 +58,24 @@ async function loadReady() {
     console.error('加载就绪状态失败', error)
     readyError.value = '就绪状态加载失败，请确认后端已启动'
   } finally {
-    readyLoading.value = false
+    if (!options?.silent) readyLoading.value = false
   }
+}
+
+function stopReadyAutoRefresh() {
+  if (readyTimer !== null) {
+    clearInterval(readyTimer)
+    readyTimer = null
+  }
+}
+
+function startReadyAutoRefresh() {
+  stopReadyAutoRefresh()
+  readyTimer = setInterval(() => {
+    // 手动刷新进行中跳过，避免请求堆积
+    if (readyLoading.value) return
+    void loadReady({ silent: true })
+  }, READY_AUTO_REFRESH_MS)
 }
 
 onMounted(async () => {
@@ -72,6 +92,11 @@ onMounted(async () => {
   }
 
   await loadReady()
+  startReadyAutoRefresh()
+})
+
+onUnmounted(() => {
+  stopReadyAutoRefresh()
 })
 </script>
 
