@@ -46,6 +46,7 @@ jobs:
           tests.test_history_summary_cache
           tests.test_job_queue
           tests.test_document_jobs_api
+          tests.test_ensure_failed_before_dead_letter
           tests.test_ready_queue
           tests.test_document_status
           tests.test_redis_client_socket_timeout

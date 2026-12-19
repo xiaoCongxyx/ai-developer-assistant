@@ -14,6 +14,8 @@ import logging
 import signal
 import time
 
+from app.constants.document import DocumentStatus
+from app.core.database import SessionLocal
 from app.core.job_queue import (
     blocking_dequeue_document_job,
     enqueue_document_dead_letter,
@@ -21,6 +23,8 @@ from app.core.job_queue import (
     touch_document_worker_heartbeat,
 )
 from app.core.redis_client import get_redis
+from app.models.document import Document
+from app.services.document import mark_document_failed
 from app.tasks.document_tasks import process_document_task
 
 logging.basicConfig(
@@ -41,6 +45,45 @@ def _handle_stop(signum: int, frame: object) -> None:
     global _should_stop
     _should_stop = True
     logger.info("document_worker_stop_requested signal=%s", signum)
+
+
+def ensure_failed_before_dead_letter(document_id: int, error_message: str) -> None:
+    """
+    入死信前兜底：尽量保证 DB 状态是 failed，运维列表能看到错误文案。
+
+    - 已是 failed：若 error_message 为空则补写
+    - 仍是 processing：走 mark_document_failed（PROCESSING → FAILED）
+    - 文档不存在或其它状态：只打日志，不阻断死信入队
+    面试点：队列里的 id 与 DB 状态要对齐，否则「死信有货、文档仍显示 processing」。
+    """
+    with SessionLocal() as db:
+        document = db.get(Document, document_id)
+        if document is None:
+            logger.warning(
+                "dead_letter_skip_mark_failed missing document_id=%s",
+                document_id,
+            )
+            return
+
+        if document.status == DocumentStatus.FAILED.value:
+            if not (document.error_message or "").strip():
+                document.error_message = (error_message or "处理失败")[:200]
+                db.commit()
+            return
+
+        if document.status == DocumentStatus.PROCESSING.value:
+            mark_document_failed(
+                db,
+                document,
+                error_message=error_message or "处理失败，已进入死信",
+            )
+            return
+
+        logger.warning(
+            "dead_letter_unexpected_status document_id=%s status=%s",
+            document_id,
+            document.status,
+        )
 
 
 async def run_forever() -> None:
@@ -86,7 +129,7 @@ async def run_forever() -> None:
                         worker_id=worker_id,
                     )
                 )
-            except Exception:
+            except Exception as exc:
                 elapsed_ms = (time.perf_counter() - started) * 1000
                 # 主队列已弹出；失败写入死信，worker 继续跑。
                 # exception 仍打堆栈；message 用 JSON 方便检索。
@@ -98,6 +141,17 @@ async def run_forever() -> None:
                         worker_id=worker_id,
                     )
                 )
+                try:
+                    # task 层多数已标 failed；这里再兜底，避免卡在 processing
+                    ensure_failed_before_dead_letter(job_id, str(exc))
+                except Exception:
+                    logger.exception(
+                        _job_log(
+                            "document_job_mark_failed_before_dead_letter_failed",
+                            document_id=job_id,
+                            worker_id=worker_id,
+                        )
+                    )
                 try:
                     enqueue_document_dead_letter(redis_client, job_id)
                 except Exception:
