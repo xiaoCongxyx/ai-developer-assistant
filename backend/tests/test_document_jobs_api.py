@@ -56,6 +56,41 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertIn("死信", response.json()["detail"])
 
+    @patch("app.api.document_jobs.retry_document")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_by_id_removes_and_enqueues(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_retry: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=7)
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.post("/document-jobs/dead-letter/7/replay")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"document_id": 7, "status": "replayed"},
+        )
+        mock_retry.assert_called_once()
+        self.redis_client.lrem.assert_called_once()
+        self.redis_client.lpush.assert_called_once()
+
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_by_id_not_in_dead_returns_404(
+        self,
+        mock_get_by_id: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=7)
+        self.redis_client.lrem.return_value = 0
+
+        response = self.client.post("/document-jobs/dead-letter/7/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("死信中不存在", response.json()["detail"])
+
+
     @patch("app.api.document_jobs.get_document_by_id", return_value=None)
     def test_replay_missing_document_returns_to_dead(
         self,

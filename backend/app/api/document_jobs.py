@@ -135,6 +135,49 @@ async def replay_dead_letter_api(
 
 
 @router.post(
+    "/dead-letter/{document_id}/replay",
+    summary="按文档 id 从死信重放一条",
+)
+async def replay_dead_letter_by_id(
+    document_id: int,
+    redis_client: Redis = Depends(get_redis_client),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> dict:
+    """
+    指定 id 重放：从死信 LREM 掉该 id → 重置 pending → 入主队列。
+
+    与 FIFO replay 互补：运维可挑一条失败文档处理，不必先弹出队头。
+    文档不存在或状态不允许时：若已从死信删掉则尽量塞回，避免静默丢任务。
+    """
+    document = get_document_by_id(db, document_id)
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="文档不存在（幽灵项请用清除，不要重放）",
+        )
+
+    removed = remove_document_dead_letter(redis_client, document_id)
+    if removed == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="死信中不存在该 document_id",
+        )
+
+    try:
+        retry_document(db=db, document=document)
+    except ValueError as error:
+        enqueue_document_dead_letter(redis_client, document_id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+    enqueue_document_job(redis_client, document_id)
+    return {"document_id": document_id, "status": "replayed"}
+
+
+@router.post(
     "/dead-letter/purge-missing",
     summary="批量清理死信中的幽灵 document_id",
 )
