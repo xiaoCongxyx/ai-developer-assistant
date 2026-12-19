@@ -9,6 +9,7 @@ import { createMessage } from '@/utils/chat'
 import { ElMessage } from 'element-plus'
 
 import { streamChatMessage } from '@/api/chat'
+import { CHAT_HISTORY_MAX_MESSAGES } from '@/constants/chat'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
 
@@ -42,15 +43,16 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
     // 当前消息已经加入 Pinia，因此需要排除最后一条消息。
     // 最后一条就是用户刚刚发送的问题。
-    const history =
+    const allHistory =
       chatStore.currentConversation?.messages
         .filter((v) => !v.loading)
         .slice(0, -1)
         .map((v) => ({
-          role: v.role,
+          role: v.role as 'user' | 'assistant',
           content: v.content,
         })) ?? []
-    console.log(history, '=============')
+    // 与后端窗口对齐，减小请求体；落库/侧边栏仍用完整本地消息
+    const history = allHistory.slice(-CHAT_HISTORY_MAX_MESSAGES)
 
     // 流式请求返回结果
     let buffer = ''
