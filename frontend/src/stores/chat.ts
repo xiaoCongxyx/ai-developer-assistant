@@ -77,12 +77,21 @@ export const useChatStore = defineStore('chat', () => {
 
     if (currentExists) {
       currentConversationId.value = data.currentConversationId
-      return
+    } else {
+      const firstConversation = data.conversations[0]
+      if (firstConversation) {
+        currentConversationId.value = firstConversation.id
+      }
     }
-    const firstConversation = data.conversations[0]
 
-    if (firstConversation) {
-      currentConversationId.value = firstConversation.id
+    // 本地有缓存也要对「当前会话」再灌一次后端历史（有 serverId 才拉）
+    // 面试点：localStorage 是缓存，服务端是权威；冷启动对齐当前会话即可，其它仍懒加载
+    const currentId = currentConversationId.value
+    if (currentId) {
+      const current = conversations.value.find((item) => item.id === currentId)
+      if (current?.serverId) {
+        await switchConversation(currentId)
+      }
     }
   }
 
