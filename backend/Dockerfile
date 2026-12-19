@@ -20,5 +20,5 @@ COPY . .
 EXPOSE 8000
 
 # 生产容器一般不加 --reload；热重载给本地开发用。
-# 启动 uvicorn 服务器。
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 先迁移到最新 schema，再起 HTTP 服务（worker 不跑迁移，避免多实例同时抢跑时可再收紧）。
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
