@@ -90,6 +90,17 @@ function startAutoRefresh() {
   }, AUTO_REFRESH_MS)
 }
 
+function onVisibilityChange() {
+  if (document.visibilityState === 'hidden') {
+    stopAutoRefresh()
+    return
+  }
+  // 回到前台：尊重开关；开着则先静默拉一次再启表
+  if (!autoRefresh.value) return
+  void refresh({ silent: true })
+  startAutoRefresh()
+}
+
 async function onReplay() {
   if ((stats.value?.dead ?? 0) <= 0 && items.value.length === 0) {
     ElMessage.warning('死信队列为空，没有可重放的任务')
@@ -172,9 +183,13 @@ watch(autoRefresh, (enabled) => {
 onMounted(() => {
   void refresh()
   if (autoRefresh.value) startAutoRefresh()
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
-onUnmounted(stopAutoRefresh)
+onUnmounted(() => {
+  stopAutoRefresh()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 </script>
 
 <template>
