@@ -14,6 +14,9 @@ import { storage } from '@/utils/storage'
 import { STORAGE_KEYS } from '@/utils/storage/keys'
 
 const AUTO_REFRESH_MS = 10_000
+/** 与设置页软告警对齐：pending 少量排队正常，超过再标红 */
+const PENDING_BACKLOG_WARN = 10
+
 
 function readAutoRefreshPreference(): boolean {
   const saved = storage.get<boolean>(STORAGE_KEYS.DOCUMENT_JOBS_AUTO_REFRESH)
@@ -219,11 +222,21 @@ onUnmounted(() => {
     <div v-if="stats" class="stats-row">
       <div class="stat-card">
         <div class="stat-label">待处理 pending</div>
-        <div class="stat-value">{{ stats.pending }}</div>
+        <div
+          class="stat-value"
+          :class="{ 'is-alert': (stats.pending ?? 0) >= PENDING_BACKLOG_WARN }"
+        >
+          {{ stats.pending }}
+        </div>
       </div>
       <div class="stat-card">
         <div class="stat-label">死信 dead</div>
-        <div class="stat-value">{{ stats.dead }}</div>
+        <div
+          class="stat-value"
+          :class="{ 'is-alert': (stats.dead ?? 0) > 0 }"
+        >
+          {{ stats.dead }}
+        </div>
       </div>
       <div class="stat-card">
         <div class="stat-label">worker</div>
@@ -390,7 +403,8 @@ onUnmounted(() => {
   color: var(--el-text-color-primary);
 }
 
-.stat-value.is-stale {
+.stat-value.is-stale,
+.stat-value.is-alert {
   color: var(--el-color-danger);
 }
 
