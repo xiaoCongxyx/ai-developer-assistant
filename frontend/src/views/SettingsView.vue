@@ -114,6 +114,11 @@ function onReadyVisibilityChange() {
   startReadyAutoRefresh()
 }
 
+async function refreshPublicSettings() {
+  // force：忽略缓存，运维改 env 重启后可立刻看到新窗口/限流数字
+  await publicSettingsStore.loadOnce({ force: true })
+}
+
 onMounted(async () => {
   // 与 Chat 共用公开配置缓存；Chat 先打开过则这里不会重复请求
   await publicSettingsStore.loadOnce()
@@ -140,6 +145,9 @@ onUnmounted(() => {
         <span v-if="lastReadyAt" class="last-refreshed">
           上次刷新 {{ formatReadyTime(lastReadyAt) }}
         </span>
+        <el-button :loading="loading" @click="refreshPublicSettings">
+          刷新公开配置
+        </el-button>
         <el-button :loading="readyLoading" @click="loadReady()">刷新就绪状态</el-button>
       </div>
     </div>
