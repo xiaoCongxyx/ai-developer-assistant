@@ -622,7 +622,10 @@ class ChatService:
                             return content, refs
 
                         # 15 秒超时控制
-                        tool_output, chunks = await asyncio.wait_for(execute_tool(), timeout=15.0)
+                        tool_output, chunks = await asyncio.wait_for(
+                            execute_tool(),
+                            timeout=settings.TOOL_CALL_TIMEOUT_SECONDS,
+                        )
                         success = True
 
                         # 写入缓存（只对可缓存工具）
@@ -637,8 +640,15 @@ class ChatService:
                         retry_count += 1
                         # 如果已经达到最大重试次数，则最终失败
                         if retry_count > max_retries:
-                            tool_output = "工具调用超时（超过 15 秒），请稍后重试或换一种方式提问。"
-                            logger.warning(f"工具调用超时 | {tool_name} | 超过 15 秒")
+                            tool_output = (
+                                f"工具调用超时（超过 {settings.TOOL_CALL_TIMEOUT_SECONDS:g} 秒），"
+                                "请稍后重试或换一种方式提问。"
+                            )
+                            logger.warning(
+                                "工具调用超时 | %s | 超过 %g 秒",
+                                tool_name,
+                                settings.TOOL_CALL_TIMEOUT_SECONDS,
+                            )
                             success = False
                         else:
                             # 还可以重试，记录日志后继续循环

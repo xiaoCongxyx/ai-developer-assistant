@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     # 访问日志：超过该毫秒打 warning，便于按级别筛慢接口
     ACCESS_LOG_SLOW_REQUEST_MS: float = 3000.0
 
+    # Agent/Chat：单个工具调用的超时秒数（asyncio.wait_for）
+    TOOL_CALL_TIMEOUT_SECONDS: float = 15.0
+
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
     DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"
@@ -94,6 +97,8 @@ class Settings(BaseSettings):
             raise ValueError("CHAT_RATE_LIMIT 必须大于 0")
         if self.CHAT_RATE_WINDOW_SECONDS <= 0:
             raise ValueError("CHAT_RATE_WINDOW_SECONDS 必须大于 0")
+        if self.TOOL_CALL_TIMEOUT_SECONDS <= 0:
+            raise ValueError("TOOL_CALL_TIMEOUT_SECONDS 必须大于 0")
         return self
 
     class Config:
