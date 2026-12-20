@@ -67,6 +67,8 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     // 流式请求返回结果
     let buffer = ''
     let referencesParsed = false
+    // 本轮是否拿到非空引用（用于知识库已选但无引用时的诚实提示）
+    let gotReferences = false
 
     const conversationId = await chatStore.ensureServerConversation()
 
@@ -149,6 +151,9 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
                 if (message && !message.references) {
                   message.references = groupedReferences as Reference[]
                 }
+                if (groupedReferences.length > 0) {
+                  gotReferences = true
+                }
               } catch (e) {
                 console.error('解析引用失败', e)
               }
@@ -171,6 +176,11 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
       },
       abortController.signal,
     )
+
+    // 选了知识库却没有引用：可能是未命中，也可能是检索侧故障
+    if (knowledgeBaseStore.selectedKnowledgeBaseId != null && !gotReferences) {
+      ElMessage.warning('本轮没有知识库引用，回答可能未基于文档检索结果')
+    }
 
     // 完成流式请求后要设置loading状态
     chatStore.finishStreamingMessage()
