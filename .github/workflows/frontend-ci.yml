@@ -5,8 +5,15 @@ name: frontend-ci
 on:
   push:
     branches: [dev, main]
+    # 只跑前端相关变更，避免改后端也空跑 Vite
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
   pull_request:
     branches: [dev, main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
 
 # 构建步骤：
 # - 检查代码类型。
