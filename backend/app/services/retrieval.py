@@ -134,7 +134,7 @@ class RetrievalService:
             )
         
         # =========================
-        # 文档级去重：同一文档最多保留最高分的 2 个 Chunk
+        # 文档级去重：同一文档最多保留最高分的 N 个 Chunk（N 来自配置）
         # 目的：减少冗余内容，提升检索结果多样性
         # =========================
         from collections import defaultdict
@@ -144,10 +144,11 @@ class RetrievalService:
         for chunk in retrieved_chunks:
             doc_groups[chunk.document_id].append(chunk)
         
-        # 按文档 ID 分组后，按分数降序，取前 2 个
+        # 按文档 ID 分组后，按分数降序，取前 N 个（N 来自配置）
         deduped_chunks = []
+        per_doc = settings.RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT
         for doc_id, chunks in doc_groups.items():
-            top_chunks = sorted(chunks, key=lambda x: x.score, reverse=True)[:2]
+            top_chunks = sorted(chunks, key=lambda x: x.score, reverse=True)[:per_doc]
             deduped_chunks.extend(top_chunks)
 
         # 最终再按分数整体排序

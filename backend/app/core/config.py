@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     # RAG：相对分数阈值 = 最高分 * 该比例；只保留够接近 top1 的片段
     RETRIEVAL_RELATIVE_SCORE_RATIO: float = 0.85
+    # 同一文档最多保留几条高分 Chunk，避免结果被单文档占满
+    RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT: int = 2
 
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
