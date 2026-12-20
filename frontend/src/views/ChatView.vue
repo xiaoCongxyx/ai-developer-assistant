@@ -183,9 +183,18 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     // 完成流式请求后要设置loading状态
     chatStore.finishStreamingMessage()
   } catch (error) {
-    // 用户主动停止：取消不当成接口异常；但要收尾气泡 loading，保留已流出内容
+    // 用户主动停止：取消不当成接口异常。
+    // 若还没流出任何字，删掉空气泡；否则收尾 loading，保留已生成内容。
     if (isRequestAborted(error)) {
-      chatStore.finishStreamingMessage()
+      const streamingId = chatStore.streamingMessageId
+      const streamingMsg = streamingId
+        ? chatStore.currentConversation?.messages.find((m) => m.id === streamingId)
+        : undefined
+      if (streamingMsg && !streamingMsg.content.trim()) {
+        chatStore.removeMessage(streamingMsg.id)
+      } else {
+        chatStore.finishStreamingMessage()
+      }
       return
     }
 
