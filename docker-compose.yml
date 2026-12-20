@@ -21,6 +21,8 @@ services:
     restart: unless-stopped
     ports:
       - "6333:6333"
+      # 仅当 QDRANT_PREFER_GRPC=true 时需要；gRPC 默认 6334
+      # - "6334:6334"
     volumes:
       - qdrant-data:/qdrant/storage
     # 镜像无 curl；用 bash /dev/tcp 探测端口是否在听。
