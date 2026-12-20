@@ -43,7 +43,12 @@ interface ToolExecuteResponse {
 }
 
 // 试跑一个已注册工具。
-export async function executeTool(name: string, arguments_: Record<string, unknown> = {}) {
+// signal：可选，页面用 AbortController 取消进行中的工具请求（与 Chat 流式停止同一套思路）。
+export async function executeTool(
+  name: string,
+  arguments_: Record<string, unknown> = {},
+  signal?: AbortSignal,
+) {
   // 解释代码要等模型，单独加长超时；列表等短请求仍用全局 10 秒。
   return request.post<ToolExecuteResponse, ToolExecuteResponse>(
     "/tools/execute",
@@ -53,6 +58,7 @@ export async function executeTool(name: string, arguments_: Record<string, unkno
     },
     {
       timeout: 60000,
+      signal,
     },
   );
 }

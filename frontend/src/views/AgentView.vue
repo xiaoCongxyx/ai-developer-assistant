@@ -39,6 +39,8 @@ interface TraceStep {
 let traceSeq = 0
 const runTrace = ref<TraceStep[]>([])
 const workflowRunning = ref(false)
+/** 示例工作流进行中的取消控制器；点「停止」时 abort，打断当前工具请求。 */
+let workflowAbortController: AbortController | null = null
 // 示例工作流的可选范围；空字符串表示不限制知识库。
 const workflowKnowledgeBaseId = ref('')
 
@@ -60,6 +62,18 @@ function pushTrace(
     },
     ...runTrace.value,
   ]
+}
+
+/** axios 取消：code 多为 ERR_CANCELED，不当成业务失败。 */
+function isRequestAborted(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    return (error as { code?: string }).code === 'ERR_CANCELED'
+  }
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
+function stopDemoWorkflow() {
+  workflowAbortController?.abort()
 }
 
 /** Agent 页统一走 axios 错误契约（detail / 429 / request_id） */
@@ -88,12 +102,20 @@ const DEMO_WORKFLOW_STEPS: WorkflowStep[] = [
 async function runDemoWorkflow() {
   if (workflowRunning.value) return
   workflowRunning.value = true
+  workflowAbortController = new AbortController()
+  const signal = workflowAbortController.signal
   const workflowStarted = performance.now()
   let workflowOk = true
+  let workflowAborted = false
   try {
     let previousContent = ''
 
     for (let i = 0; i < DEMO_WORKFLOW_STEPS.length; i++) {
+      if (signal.aborted) {
+        workflowAborted = true
+        workflowOk = false
+        break
+      }
       const step = DEMO_WORKFLOW_STEPS[i]
       // noUncheckedIndexedAccess 下数组下标可能是 undefined，先收窄再用不断言。
       if (!step) continue
@@ -115,7 +137,7 @@ async function runDemoWorkflow() {
 
       const started = performance.now()
       try {
-        const result = await executeTool(step.toolName, args)
+        const result = await executeTool(step.toolName, args, signal)
         previousContent = result.content
         pushTrace(
           step.toolName,
@@ -124,6 +146,17 @@ async function runDemoWorkflow() {
           Math.round(performance.now() - started),
         )
       } catch (error) {
+        if (isRequestAborted(error)) {
+          workflowAborted = true
+          workflowOk = false
+          pushTrace(
+            step.toolName,
+            false,
+            '用户取消',
+            Math.round(performance.now() - started),
+          )
+          return
+        }
         console.error(`示例工作流第 ${stepNo} 步失败`, error)
         const detail = apiErrorDetail(
           error,
@@ -144,9 +177,14 @@ async function runDemoWorkflow() {
     pushTrace(
       'workflow',
       workflowOk,
-      workflowOk ? '示例工作流完成' : '示例工作流中断',
+      workflowAborted
+        ? '示例工作流已取消'
+        : workflowOk
+          ? '示例工作流完成'
+          : '示例工作流中断',
       Math.round(performance.now() - workflowStarted),
     )
+    workflowAbortController = null
     workflowRunning.value = false
   }
 }
@@ -362,6 +400,13 @@ onMounted(async () => {
           @click="runDemoWorkflow"
         >
           运行示例工作流
+        </el-button>
+        <el-button
+          plain
+          :disabled="!workflowRunning"
+          @click="stopDemoWorkflow"
+        >
+          停止
         </el-button>
       </div>
     </div>
