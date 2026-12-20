@@ -328,14 +328,15 @@ class ChatService:
                 tools=search_tools if search_tools else None,
                 force_tool="search_knowledge_base",
             )
-            max_search_steps = 2
+            max_search_steps = settings.AGENT_MAX_SEARCH_STEPS
         else:
             result = {"tool_calls": None, "content": None}
             max_search_steps = 0
 
         search_count = 0
         retrieval_chunks = []
-        max_steps = 3
+        # 工具轮次预算来自配置，流式/非流式共用同一套
+        max_steps = settings.AGENT_MAX_TOOL_STEPS
         step = 0
 
         while result.get("tool_calls") and step < max_steps:
@@ -524,8 +525,8 @@ class ChatService:
                 tools=search_tools if search_tools else None,
                 force_tool="search_knowledge_base",
             )
-            # 允许最多再检索 2 次
-            max_search_steps = 2
+            # 检索次数预算来自配置（含强制首检）
+            max_search_steps = settings.AGENT_MAX_SEARCH_STEPS
         else:
             # 不需要检索，直接让模型回答（不给工具）
             result = {"tool_calls": None, "content": None}
@@ -536,8 +537,8 @@ class ChatService:
         # 多次检索的引用先攒在这里，回答开始前只发送一次。
         stream_references: list[dict] = []
 
-        # 最多执行 3 步工具调用，防止模型陷入无限循环
-        max_steps = 3
+        # 工具轮次预算来自配置，防止模型陷入无限循环
+        max_steps = settings.AGENT_MAX_TOOL_STEPS
         step = 0
 
         # 只要模型还要求调用工具，并且检索次数没超过限制，就继续循环
