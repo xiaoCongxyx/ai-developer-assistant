@@ -57,6 +57,7 @@ jobs:
           tests.test_ready_queue
           tests.test_request_logging_skip
           tests.test_settings_chunk_validation
+          tests.test_vector_store_search_errors
           tests.test_document_status
           tests.test_redis_client_socket_timeout
           tests.test_qdrant_upsert_ensures_collection
