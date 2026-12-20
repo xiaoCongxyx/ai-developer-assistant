@@ -1,4 +1,5 @@
 # 通过环境变量管理敏感配置，并使用配置层统一加载，避免将 API Key 等敏感信息硬编码到业务代码中。
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
@@ -70,6 +71,17 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         # 把 "a, b, c" 收成 ["a", "b", "c"]；空段丢掉。
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @model_validator(mode="after")
+    def validate_chunk_params(self):
+        # 启动期拦住坏 .env，避免文档任务跑到一半才 ValueError
+        if self.CHUNK_SIZE <= 0:
+            raise ValueError("CHUNK_SIZE 必须大于 0")
+        if self.CHUNK_OVERLAP < 0:
+            raise ValueError("CHUNK_OVERLAP 不能小于 0")
+        if self.CHUNK_OVERLAP >= self.CHUNK_SIZE:
+            raise ValueError("CHUNK_OVERLAP 必须小于 CHUNK_SIZE")
+        return self
 
     class Config:
         env_file = ".env"
