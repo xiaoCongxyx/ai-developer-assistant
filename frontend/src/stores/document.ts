@@ -14,7 +14,7 @@ import {
 export const useDocumentStore = defineStore('document', () => {
   // 当前知识库中的文档
   const documents = ref<Document[]>([])
-  // 列表家在状态
+  // 列表加载状态
   const loading = ref(false)
 
   // Set<number> 用于保存正在重试的文档 ID，支持多个文档分别管理 Loading 状态  ID 集合 —— 防重复提交
