@@ -76,6 +76,7 @@ const handleClose = () => {
 }
 
 const handleSubmit = () => {
+  if (props.submitting) return
   if (!selectedFile.value) {
     ElMessage.warning('请先选择文件')
     return
@@ -100,6 +101,7 @@ const handleSubmit = () => {
       :show-file-list="true"
       :limit="1"
       accept=".pdf,.txt,.md"
+      :disabled="submitting"
       :on-change="handleFileChange"
       :on-exceed="() => ElMessage.warning('一次只能选择一个文件')"
     >
