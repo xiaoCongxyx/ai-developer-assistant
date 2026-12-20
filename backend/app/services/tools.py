@@ -146,12 +146,10 @@ async def search_knowledge_base(query: str, knowledge_base_id: int | None = None
 
         return {
             "content": content,
-            "references": references
+            "references": references,
         }
-
-    except Exception as e:
-        return {"content": f"检索失败：{str(e)}", "references": []}
     finally:
+        # 无论成功还是上抛，都关掉本次 Session
         db.close()
 
 # 注册工具（参数保持不变，LLM 只需要传 query）
