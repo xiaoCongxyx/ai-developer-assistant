@@ -6,7 +6,8 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.middleware.request_logging import RequestLoggingMiddleware, SLOW_REQUEST_MS
+from app.core.config import settings
+from app.middleware.request_logging import RequestLoggingMiddleware
 
 
 class TestRequestLoggingSkip(unittest.TestCase):
@@ -44,7 +45,7 @@ class TestRequestLoggingSkip(unittest.TestCase):
     def test_slow_request_uses_warning(self, mock_perf, mock_info, mock_warning):
         # TestClient 路径里 perf_counter 可能在 middleware 前后被多调；
         # 用单调递增时钟，任意两次相减都 ≥ 慢请求阈值。
-        step_s = (SLOW_REQUEST_MS + 100) / 1000.0
+        step_s = (settings.ACCESS_LOG_SLOW_REQUEST_MS + 100) / 1000.0
         calls = {"n": 0}
 
         def fake_perf() -> float:

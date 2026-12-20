@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     CHUNK_SIZE: int = 500
     CHUNK_OVERLAP: int = 100
 
+    # 访问日志：超过该毫秒打 warning，便于按级别筛慢接口
+    ACCESS_LOG_SLOW_REQUEST_MS: float = 3000.0
+
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
     DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"

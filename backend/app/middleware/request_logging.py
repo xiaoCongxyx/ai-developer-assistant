@@ -7,10 +7,9 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
-logger = logging.getLogger("app.access")
+from app.core.config import settings
 
-# 超过该耗时的请求打 warning，便于按级别筛慢接口（可后续再做成配置）
-SLOW_REQUEST_MS = 3000.0
+logger = logging.getLogger("app.access")
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
@@ -45,8 +44,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             payload["user_id"] = user_id
 
         line = json.dumps(payload, ensure_ascii=False)
-        # 慢请求升 warning：级别可过滤，字段仍与普通 access 行一致便于对单
-        if payload["duration_ms"] >= SLOW_REQUEST_MS:
+        # 慢请求升 warning：阈值来自 Settings，字段仍与普通 access 行一致便于对单
+        if payload["duration_ms"] >= settings.ACCESS_LOG_SLOW_REQUEST_MS:
             logger.warning(line)
         else:
             logger.info(line)
