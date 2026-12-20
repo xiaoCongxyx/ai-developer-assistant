@@ -43,3 +43,7 @@ class TestSettingsChunkValidation(unittest.TestCase):
     def test_chat_rate_limit_must_be_positive(self):
         with self.assertRaises(ValidationError):
             Settings(**_base_kwargs(CHAT_RATE_LIMIT=0))
+
+    def test_tool_call_timeout_must_be_positive(self):
+        with self.assertRaises(ValidationError):
+            Settings(**_base_kwargs(TOOL_CALL_TIMEOUT_SECONDS=0))
