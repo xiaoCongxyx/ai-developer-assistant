@@ -58,6 +58,8 @@ class Settings(BaseSettings):
 
     # Agent/Chat：单个工具调用的超时秒数（asyncio.wait_for）
     TOOL_CALL_TIMEOUT_SECONDS: float = 15.0
+    # 单个工具失败后最多再试几次；0=不重试（总共只跑 1 次）
+    TOOL_CALL_MAX_RETRIES: int = 1
 
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
@@ -99,6 +101,8 @@ class Settings(BaseSettings):
             raise ValueError("CHAT_RATE_WINDOW_SECONDS 必须大于 0")
         if self.TOOL_CALL_TIMEOUT_SECONDS <= 0:
             raise ValueError("TOOL_CALL_TIMEOUT_SECONDS 必须大于 0")
+        if self.TOOL_CALL_MAX_RETRIES < 0:
+            raise ValueError("TOOL_CALL_MAX_RETRIES 不能小于 0")
         return self
 
     class Config:

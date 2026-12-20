@@ -598,9 +598,9 @@ class ChatService:
                         return tool_call, cached, None, True
 
                 # ========== 工具执行（带重试） ==========
-                # 最多重试 1 次（总共最多执行 2 次）
+                # 最多再试 TOOL_CALL_MAX_RETRIES 次（总共 1 + retries 次）
                 # 只对超时和临时异常进行重试，避免对确定性错误（如参数错误）做无意义重试
-                max_retries = 1
+                max_retries = settings.TOOL_CALL_MAX_RETRIES
                 retry_count = 0
 
                 while retry_count <= max_retries:
