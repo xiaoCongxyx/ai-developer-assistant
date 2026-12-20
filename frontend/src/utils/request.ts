@@ -1,3 +1,4 @@
+import { DEFAULT_REQUEST_TIMEOUT_MS } from '@/constants/http'
 import axios from 'axios'
 import { getAccessToken } from './authToken'
 
@@ -24,7 +25,7 @@ function setHeader(
 const request = axios.create({
   // 构建期注入；未配置时回退本机 API，方便默认开发。
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000',
-  timeout: 10000,
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
 })
 
 // 请求拦截器
