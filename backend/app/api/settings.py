@@ -33,5 +33,8 @@ def get_public_settings():
             "retrieval_max_chunks_per_document": settings.RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT,
             # 向量检索 Top-K：非敏感，便于核对先取多少条再过滤
             "retrieval_top_k": settings.RETRIEVAL_TOP_K,
+            # 入库切分：非敏感；改后需重跑文档任务才作用于旧向量
+            "chunk_size": settings.CHUNK_SIZE,
+            "chunk_overlap": settings.CHUNK_OVERLAP,
         },
     }
