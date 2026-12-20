@@ -11,6 +11,8 @@ class Settings(BaseSettings):
 
     QDRANT_HOST: str = "localhost"
     QDRANT_PORT: int = 6333
+    # False=HTTP（与只映射 6333 的 Compose 一致）；True=gRPC（需开放 6334）
+    QDRANT_PREFER_GRPC: bool = False
 
     # Qdrant Collection 名称统一由配置层管理。
     #

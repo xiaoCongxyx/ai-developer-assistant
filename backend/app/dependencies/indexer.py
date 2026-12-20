@@ -26,6 +26,7 @@ def _build_indexer() -> DocumentIndexer:
     vector_store = QdrantVectorStore(
         host=settings.QDRANT_HOST,
         port=settings.QDRANT_PORT,
+        prefer_grpc=settings.QDRANT_PREFER_GRPC,
     )
 
     vector_store_service = VectorStoreService(
