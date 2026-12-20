@@ -16,7 +16,10 @@ import { NO_KB_REFERENCES_WARNING } from '@/constants/chat'
 import { isRequestAborted } from '@/utils/abort'
 import { formatFetchApiError } from '@/utils/apiError'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
-import type { Reference } from '@/types/chat'
+import {
+  parseStreamReferences,
+  type StreamRawReference,
+} from '@/utils/streamReferences'
 
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 
@@ -31,16 +34,6 @@ onMounted(() => {
 
 // 终止请求
 let abortController: AbortController | null = null
-
-/** 流式 [REFERENCES] 里单条原始引用（按文档分组之前的扁平结构） */
-interface StreamRawReference {
-  chunk_id: number
-  chunk_index?: number
-  score: number
-  content?: string
-  document_name?: string
-  knowledge_base_name?: string | null
-}
 
 // 停止生成handle
 const stopGenerating = () => {
@@ -106,56 +99,16 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
             if (refMatch && refMatch[1]) {
               try {
                 const rawReferences = JSON.parse(refMatch[1]) as StreamRawReference[]
-
-                // 1. 过滤掉没有知识库名称的引用（避免历史脏数据）
-                const filtered = rawReferences.filter(
-                  (ref) => ref.knowledge_base_name != null,
+                const groupedReferences = parseStreamReferences(
+                  rawReferences,
+                  publicSettingsStore.retrievalTopK,
                 )
 
-                // 按 chunk_id 去重（同一个片段只保留一条）
-                const seen = new Set<number>()
-                const uniqueReferences = filtered.filter((ref) => {
-                  if (seen.has(ref.chunk_id)) return false
-                  seen.add(ref.chunk_id)
-                  return true
-                })
-
-                // 3. 按相似度降序排序，展示条数跟公开配置 Top-K 对齐
-                const sorted = uniqueReferences.sort((a, b) => b.score - a.score)
-                const topRefs = sorted.slice(0, publicSettingsStore.retrievalTopK)
-
-                // 把引用存到当前正在生成的消息上
                 const conversation = chatStore.currentConversation
                 const message = conversation?.messages.find(
                   (v) => v.id === chatStore.streamingMessageId,
                 )
 
-                // 按文档名称分组聚合引用
-                // 目的：同一文档的多个片段合并展示，避免重复出现
-                const groupedReferences: Reference[] = Object.values(
-                  topRefs.reduce<Record<string, Reference>>((acc, ref) => {
-                    const docName = ref.document_name || '未知文档'
-
-                    if (!acc[docName]) {
-                      acc[docName] = {
-                        document_name: docName,
-                        knowledge_base_name: ref.knowledge_base_name ?? '',
-                        chunks: [],
-                      }
-                    }
-
-                    acc[docName].chunks.push({
-                      chunk_id: String(ref.chunk_id),
-                      chunk_index: ref.chunk_index ?? 0,
-                      score: ref.score,
-                      content: ref.content,
-                    })
-
-                    return acc
-                  }, {}),
-                )
-
-                // 如果消息存在，并且没有引用，则将引用存到消息上
                 if (message && !message.references) {
                   message.references = groupedReferences
                 }
