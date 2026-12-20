@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
+
 import ChatHeader from '@/components/chat/ChatHeader.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
@@ -9,6 +11,7 @@ import { createMessage } from '@/utils/chat'
 import { ElMessage } from 'element-plus'
 
 import { streamChatMessage } from '@/api/chat'
+import { getPublicSettings } from '@/api/settings'
 import { CHAT_HISTORY_MAX_MESSAGES } from '@/constants/chat'
 import { formatFetchApiError } from '@/utils/apiError'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
@@ -18,6 +21,21 @@ import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 
 const chatStore = useChatStore()
 const knowledgeBaseStore = useKnowledgeBaseStore()
+
+// 默认用本地常量；公开配置拉取成功后覆盖，与后端窗口对齐
+const historyMaxMessages = ref(CHAT_HISTORY_MAX_MESSAGES)
+
+onMounted(async () => {
+  try {
+    const res = await getPublicSettings()
+    const n = res.settings.chat_history_max_messages
+    if (typeof n === 'number' && n > 0) {
+      historyMaxMessages.value = n
+    }
+  } catch {
+    // 配置拉失败不挡聊天，继续用默认窗口
+  }
+})
 
 // 终止请求
 let abortController: AbortController | null = null
@@ -53,8 +71,8 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
           role: v.role as 'user' | 'assistant',
           content: v.content,
         })) ?? []
-    // 与后端窗口对齐，减小请求体；落库/侧边栏仍用完整本地消息
-    const history = allHistory.slice(-CHAT_HISTORY_MAX_MESSAGES)
+    // 优先用公开配置下发的窗口；落库/侧边栏仍用完整本地消息
+    const history = allHistory.slice(-historyMaxMessages.value)
 
     // 流式请求返回结果
     let buffer = ''
