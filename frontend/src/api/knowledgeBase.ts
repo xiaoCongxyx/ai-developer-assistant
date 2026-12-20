@@ -18,8 +18,6 @@ export const getKnowledgeBase = async (knowledgeBaseId: number) => {
 
 /** 创建知识库 */
 export const createKnowledgeBase = async (data: CreateKnowledgeBaseData) => {
-  console.log(data);
-  
   return request.post<KnowledgeBase, KnowledgeBase>('/knowledge-bases', data);
 };
 
