@@ -24,6 +24,8 @@ export interface PublicSettings {
   chunk_size: number;
   /** 入库切分：相邻块重叠字符数 */
   chunk_overlap: number;
+  /** 访问日志：超过该毫秒打 warning */
+  access_log_slow_request_ms: number;
 }
 
 interface PublicSettingsResponse {

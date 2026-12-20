@@ -88,6 +88,11 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '切分重叠',
     hint: '相邻块重叠字符数，减轻答案卡在切缝上',
   },
+  {
+    key: 'access_log_slow_request_ms',
+    label: '慢请求阈值（ms）',
+    hint: '访问日志超过该耗时升为 warning',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {
