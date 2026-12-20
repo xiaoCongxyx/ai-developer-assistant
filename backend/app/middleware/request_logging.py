@@ -23,6 +23,11 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         elapsed_ms = (time.perf_counter() - started) * 1000
 
         response.headers["X-Request-ID"] = request_id
+
+        # 探针/轮询不写 access log，避免淹没业务请求（Docker 每 10s 探 /health）
+        if request.url.path in ("/health", "/ready"):
+            return response
+
         # 结构化访问日志：固定字段，便于检索与后续接入日志平台。
         payload = {
             "method": request.method,
