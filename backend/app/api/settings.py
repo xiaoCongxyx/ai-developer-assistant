@@ -43,5 +43,7 @@ def get_public_settings():
             "chunk_overlap": settings.CHUNK_OVERLAP,
             # 访问日志慢请求阈值（毫秒）：非敏感，便于核对 warning 门槛
             "access_log_slow_request_ms": settings.ACCESS_LOG_SLOW_REQUEST_MS,
+            # Agent 单工具超时（秒）：非敏感，便于核对 wait_for 阈值
+            "tool_call_timeout_seconds": settings.TOOL_CALL_TIMEOUT_SECONDS,
         },
     }
