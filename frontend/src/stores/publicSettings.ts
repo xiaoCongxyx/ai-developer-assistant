@@ -4,6 +4,9 @@ import { computed, ref } from 'vue'
 import { getPublicSettings, type PublicSettings } from '@/api/settings'
 import { CHAT_HISTORY_MAX_MESSAGES } from '@/constants/chat'
 
+/** 与后端 RETRIEVAL_TOP_K 默认对齐；配置未就绪时的展示兜底 */
+const DEFAULT_RETRIEVAL_TOP_K = 5
+
 /**
  * 公开运行时配置的共享缓存。
  * Chat / Settings 等多页共用一次请求，避免各自打 /settings/public。
@@ -20,6 +23,12 @@ export const usePublicSettingsStore = defineStore('publicSettings', () => {
   const historyMaxMessages = computed(() => {
     const n = settings.value?.chat_history_max_messages
     return typeof n === 'number' && n > 0 ? n : CHAT_HISTORY_MAX_MESSAGES
+  })
+
+  /** Chat 引用展示条数；与公开配置 retrieval_top_k 对齐 */
+  const retrievalTopK = computed(() => {
+    const n = settings.value?.retrieval_top_k
+    return typeof n === 'number' && n > 0 ? n : DEFAULT_RETRIEVAL_TOP_K
   })
 
   async function loadOnce(options?: { force?: boolean }) {
@@ -43,5 +52,5 @@ export const usePublicSettingsStore = defineStore('publicSettings', () => {
     return inflight
   }
 
-  return { settings, loading, loadError, historyMaxMessages, loadOnce }
+  return { settings, loading, loadError, historyMaxMessages, retrievalTopK, loadOnce }
 })

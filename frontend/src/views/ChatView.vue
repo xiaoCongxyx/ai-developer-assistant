@@ -111,11 +111,11 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
                   return true
                 })
 
-                // 3. 按相似度降序排序，并只保留前 5 条
+                // 3. 按相似度降序排序，展示条数跟公开配置 Top-K 对齐
                 const sorted = uniqueReferences.sort((a: any, b: any) => b.score - a.score)
-                const top5 = sorted.slice(0, 5)
+                const topRefs = sorted.slice(0, publicSettingsStore.retrievalTopK)
 
-                console.log('去重后数量:', top5.length)
+                console.log('去重后数量:', topRefs.length)
 
                 // 把引用存到当前正在生成的消息上
                 const conversation = chatStore.currentConversation
@@ -126,7 +126,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
                 // 按文档名称分组聚合引用
                 // 目的：同一文档的多个片段合并展示，避免重复出现
                 const groupedReferences = Object.values(
-                  top5.reduce((acc: Record<string, any>, ref: any) => {
+                  topRefs.reduce((acc: Record<string, any>, ref: any) => {
                     const docName = ref.document_name || '未知文档'
 
                     if (!acc[docName]) {
