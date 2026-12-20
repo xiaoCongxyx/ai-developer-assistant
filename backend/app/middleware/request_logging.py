@@ -9,6 +9,9 @@ from starlette.responses import Response
 
 logger = logging.getLogger("app.access")
 
+# 超过该耗时的请求打 warning，便于按级别筛慢接口（可后续再做成配置）
+SLOW_REQUEST_MS = 3000.0
+
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
     """为每个请求分配 Request ID，并记录方法/路径/状态码/耗时（一行 JSON）。"""
@@ -41,5 +44,10 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         if user_id is not None:
             payload["user_id"] = user_id
 
-        logger.info(json.dumps(payload, ensure_ascii=False))
+        line = json.dumps(payload, ensure_ascii=False)
+        # 慢请求升 warning：级别可过滤，字段仍与普通 access 行一致便于对单
+        if payload["duration_ms"] >= SLOW_REQUEST_MS:
+            logger.warning(line)
+        else:
+            logger.info(line)
         return response
