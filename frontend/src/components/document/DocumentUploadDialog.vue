@@ -11,6 +11,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   submit: [file: File]
+  /** 上传进行中用户点取消：由父组件 abort，不要直接关弹窗丢状态 */
+  cancel: []
 }>()
 
 // 选中的原始文件
@@ -61,7 +63,11 @@ const handleFileChange = (file: UploadFile, uploadFiles: UploadUserFile[]) => {
 }
 
 const handleClose = () => {
-  if (props.submitting) return
+  // 上传中：通知父组件 abort，不在这里关弹窗（等父组件结束 uploading）
+  if (props.submitting) {
+    emit('cancel')
+    return
+  }
   selectedFile.value = null
   fileList.value = [] // ✅ 手动清空
   emit('update:modelValue', false)
@@ -105,7 +111,9 @@ const handleSubmit = () => {
     </el-upload>
 
     <template #footer>
-      <el-button :disabled="submitting" @click="handleClose"> 取消 </el-button>
+      <el-button @click="handleClose">
+        {{ submitting ? '停止上传' : '取消' }}
+      </el-button>
       <el-button type="primary" :loading="submitting" @click="handleSubmit"> 开始上传 </el-button>
     </template>
   </el-dialog>

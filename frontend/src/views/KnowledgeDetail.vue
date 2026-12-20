@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import DocumentHeader from '@/components/document/DocumentHeader.vue'
 import DocumentList from '@/components/document/DocumentList.vue'
 import DocumentUploadDialog from '@/components/document/DocumentUploadDialog.vue'
+import { isRequestAborted } from '@/utils/abort'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
 const documentStore = useDocumentStore()
@@ -15,7 +16,13 @@ const router = useRouter()
 
 const uploadDialogVisible = ref(false)
 const uploading = ref(false)
+/** 上传进行中的取消控制器；弹窗「停止上传」时 abort。 */
+let uploadAbortController: AbortController | null = null
 const initializing = ref(false) // 页面初始化加载状态
+
+const stopUpload = () => {
+  uploadAbortController?.abort()
+}
 
 // 文档处理状态轮询定时器
 // 📌 必懂：保存定时器 ID，后续才能停止轮询。
@@ -115,9 +122,11 @@ const handleSubmit = async (file: File) => {
   }
 
   uploading.value = true
+  uploadAbortController = new AbortController()
+  const signal = uploadAbortController.signal
   try {
     // 上传成功后 Store 已本地追加，无需重复拉取
-    await documentStore.uploadDocument(knowledgeBaseId.value, file)
+    await documentStore.uploadDocument(knowledgeBaseId.value, file, signal)
 
     ElMessage.success('文档上传成功，正在处理索引...')
     uploadDialogVisible.value = false
@@ -128,9 +137,15 @@ const handleSubmit = async (file: File) => {
     // 如果存在 pending / processing 文档，则启动轮询
     startPolling()
   } catch (err) {
+    if (isRequestAborted(err)) {
+      // 用户主动停止：不弹失败 Toast
+      ElMessage.info('已取消上传')
+      return
+    }
     console.error('[上传文档失败]', err)
     ElMessage.error('文档上传或处理失败')
   } finally {
+    uploadAbortController = null
     uploading.value = false
   }
 }
@@ -289,6 +304,7 @@ onUnmounted(() => {
           v-model="uploadDialogVisible"
           :submitting="uploading"
           @submit="handleSubmit"
+          @cancel="stopUpload"
         />
       </section>
     </div>
