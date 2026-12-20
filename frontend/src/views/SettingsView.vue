@@ -57,6 +57,16 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'qdrant_collection_name', label: 'Collection', hint: '文档片段所在的集合名' },
   { key: 'chat_rate_limit', label: '聊天限流次数', hint: '每用户时间窗口内最多请求次数' },
   { key: 'chat_rate_window_seconds', label: '限流窗口（秒）', hint: '限流计数的时间窗口' },
+  {
+    key: 'login_fail_limit',
+    label: '登录失败限流次数',
+    hint: '窗口内密码错误达到次数后返回 429',
+  },
+  {
+    key: 'login_fail_window_seconds',
+    label: '登录失败限流窗口（秒）',
+    hint: '登录失败计数的时间窗口',
+  },
   { key: 'chat_history_max_messages', label: '历史消息窗口', hint: '拼 prompt 时最多带入的历史条数' },
   {
     key: 'chat_history_summary_refresh_every',
