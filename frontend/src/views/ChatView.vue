@@ -40,9 +40,7 @@ const stopGenerating = () => {
 // 抽离AI接口调用逻辑  负责公共的 AI 生成流程。
 const generateAIResponse = async (content: string, loadingIndex?: number) => {
   chatStore.setLoading(true)
-  // chatStore.addLoadingMessage()
 
-  // 模拟ai回应
   try {
     if (loadingIndex === undefined) {
       chatStore.addLoadingMessage()
