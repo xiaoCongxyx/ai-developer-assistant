@@ -31,3 +31,7 @@ jobs:
       # 与本地 npm run type-check 一致；失败则 PR 不可合并（若开了分支保护）。
       - name: Type check
         run: npm run type-check
+
+      # 只打包、不再跑一遍 tsc：捕获 Vite 构建期错误（type-check 覆盖不到的）
+      - name: Build
+        run: npm run build-only
