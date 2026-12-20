@@ -116,11 +116,6 @@ const handleSubmit = async (file: File) => {
 
   uploading.value = true
   try {
-    // ========== 测试用：模拟失败 START ==========
-    // 取消下面注释，就能看到失败状态和重试按钮
-    // throw new Error('模拟：文件处理失败')
-    // ========== 测试用：模拟失败 END ==========
-
     // 上传成功后 Store 已本地追加，无需重复拉取
     await documentStore.uploadDocument(knowledgeBaseId.value, file)
 
@@ -135,15 +130,6 @@ const handleSubmit = async (file: File) => {
   } catch (err) {
     console.error('[上传文档失败]', err)
     ElMessage.error('文档上传或处理失败')
-
-    // 👉 手动把最新一条文档改成失败状态 测试用：模拟失败
-    // const lastDoc = documentStore.documents.at(-1)
-    // if (lastDoc) {
-    //   lastDoc.status = 'failed'
-    //   lastDoc.error_message = err instanceof Error ? err.message : '未知错误'
-    // }
-
-    // ElMessage.error('上传失败，请重试')
   } finally {
     uploading.value = false
   }
