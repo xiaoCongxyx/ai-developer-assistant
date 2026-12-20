@@ -73,6 +73,14 @@ export const streamChatMessage = async (
     throw err
   }
 
+  // 与 axios 拦截器对齐：开发环境对单 request_id；生产不刷屏
+  if (import.meta.env.DEV) {
+    const requestId = response.headers.get('X-Request-ID')
+    if (requestId) {
+      console.debug('[api]', 'POST', '/chat/stream', 'request_id=', requestId)
+    }
+  }
+
   if (!response.body) {
     throw new Error('ReadableStream 不存在')
   }
