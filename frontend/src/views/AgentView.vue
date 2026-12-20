@@ -196,8 +196,14 @@ const codeAgentMode = ref<CodeAgentMode>('explain_code')
 const codeAgentLanguage = ref('python')
 const codeAgentInput = ref('')
 const codeAgentRunning = ref(false)
+/** Code Agent 进行中的取消控制器；与示例工作流同一套 Abort 思路。 */
+let codeAgentAbortController: AbortController | null = null
 const codeAgentResult = ref('')
 const codeAgentError = ref('')
+
+function stopCodeAgent() {
+  codeAgentAbortController?.abort()
+}
 
 // 切换解释/生成时清掉旧输出，避免当成当前任务结果。
 watch(codeAgentMode, () => {
@@ -219,6 +225,8 @@ async function runCodeAgent() {
   }
 
   codeAgentRunning.value = true
+  codeAgentAbortController = new AbortController()
+  const signal = codeAgentAbortController.signal
   codeAgentError.value = ''
   codeAgentResult.value = ''
   const toolName = codeAgentMode.value
@@ -229,7 +237,7 @@ async function runCodeAgent() {
 
   const started = performance.now()
   try {
-    const response = await executeTool(toolName, args)
+    const response = await executeTool(toolName, args, signal)
     codeAgentResult.value = response.content
     pushTrace(
       toolName,
@@ -238,6 +246,16 @@ async function runCodeAgent() {
       Math.round(performance.now() - started),
     )
   } catch (error) {
+    if (isRequestAborted(error)) {
+      // 用户主动停止：记轨迹，不写 error 红条
+      pushTrace(
+        toolName,
+        false,
+        '用户取消',
+        Math.round(performance.now() - started),
+      )
+      return
+    }
     console.error('Code Agent 运行失败', error)
     codeAgentError.value = apiErrorDetail(error, '运行失败，请确认后端已启动')
     pushTrace(
@@ -247,6 +265,7 @@ async function runCodeAgent() {
       Math.round(performance.now() - started),
     )
   } finally {
+    codeAgentAbortController = null
     codeAgentRunning.value = false
   }
 }
@@ -449,6 +468,13 @@ onMounted(async () => {
           @click="runCodeAgent"
         >
           运行
+        </el-button>
+        <el-button
+          plain
+          :disabled="!codeAgentRunning"
+          @click="stopCodeAgent"
+        >
+          停止
         </el-button>
       </div>
 
