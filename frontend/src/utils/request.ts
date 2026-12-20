@@ -61,9 +61,12 @@ function getBearerTokenFromConfig(error: {
 request.interceptors.response.use(
   (response) => {
     // return response.data 之前先读头，否则业务侧拿不到 Request ID。
-    const requestId = response.headers?.['x-request-id']
-    if (requestId) {
-      console.debug('[api]', response.config.method, response.config.url, 'request_id=', requestId)
+    // 成功路径的 debug 只在开发环境打，避免生产控制台刷屏；错误仍始终 console.error。
+    if (import.meta.env.DEV) {
+      const requestId = response.headers?.['x-request-id']
+      if (requestId) {
+        console.debug('[api]', response.config.method, response.config.url, 'request_id=', requestId)
+      }
     }
     return response.data
   },
