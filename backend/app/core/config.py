@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # 自上次摘要后 history 又增加超过该条数则失效重算（避免摘要过旧）
     CHAT_HISTORY_SUMMARY_REFRESH_EVERY: int = 10
 
+    # RAG：相对分数阈值 = 最高分 * 该比例；只保留够接近 top1 的片段
+    RETRIEVAL_RELATIVE_SCORE_RATIO: float = 0.85
+
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
     DOCUMENT_JOB_DEAD_LETTER_KEY: str = "document:jobs:dead"
