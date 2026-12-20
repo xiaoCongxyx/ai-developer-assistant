@@ -63,6 +63,11 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '摘要刷新增量',
     hint: '历史再增加这么多条后重算摘要',
   },
+  {
+    key: 'retrieval_relative_score_ratio',
+    label: '检索相对阈值',
+    hint: '只保留分数 ≥ 最高分×该比例的片段',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {

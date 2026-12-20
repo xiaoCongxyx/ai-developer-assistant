@@ -14,6 +14,8 @@ export interface PublicSettings {
   chat_history_max_messages: number;
   /** 自上次摘要后 history 再增加这么多条则重算 */
   chat_history_summary_refresh_every: number;
+  /** RAG：相对分数阈值 = 最高分 × 该比例 */
+  retrieval_relative_score_ratio: number;
 }
 
 interface PublicSettingsResponse {
