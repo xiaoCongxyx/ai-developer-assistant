@@ -38,15 +38,16 @@ class VectorStoreService:
             raise ValueError("集合名称不能为空")
 
         try:
-          return await self.vector_store.search(
-              collection_name=collection_name,
-              query_vector=query_vector,
-              limit=limit,
-              knowledge_base_id=knowledge_base_id,
-              score_threshold=score_threshold
-          )
+            return await self.vector_store.search(
+                collection_name=collection_name,
+                query_vector=query_vector,
+                limit=limit,
+                knowledge_base_id=knowledge_base_id,
+                score_threshold=score_threshold,
+            )
         except Exception as e:
-            return []  # 检索失败不抛错，RAG 降级回答
+            # 基础设施故障不能伪装成「零命中」，否则工具会报未找到且 status=成功
+            raise RuntimeError(f"向量检索失败：{e}") from e
 
     async def delete_document_vectors(
         self,
