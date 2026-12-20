@@ -53,11 +53,13 @@ export const batchDeleteDocuments = async (knowledgeBaseId: number, documentIds:
  * @param knowledgeBaseId 知识库 ID
  * @param file 待上传文件对象
  * @param signal 可选：AbortSignal，页面可取消进行中的上传（axios → ERR_CANCELED）
+ * @param onProgress 可选：上传发送进度 0~100（仅 HTTP 上传阶段，不含后端索引）
  */
 export const uploadDocument = async (
   knowledgeBaseId: number,
   file: File,
   signal?: AbortSignal,
+  onProgress?: (percent: number) => void,
 ) => {
   const formData = new FormData()
   // 文件上传必须使用 multipart/form-data。
@@ -66,7 +68,17 @@ export const uploadDocument = async (
   const res = await request.post<Document, Document>(
     `/knowledge-bases/${knowledgeBaseId}/documents/upload`,
     formData,
-    { signal },
+    {
+      signal,
+      // axios 上传进度：loaded/total → 百分比；total 缺失时不瞎报
+      onUploadProgress: (event) => {
+        if (!onProgress) return
+        const total = event.total
+        if (!total || total <= 0) return
+        const percent = Math.min(100, Math.round((event.loaded / total) * 100))
+        onProgress(percent)
+      },
+    },
   )
 
   return res
