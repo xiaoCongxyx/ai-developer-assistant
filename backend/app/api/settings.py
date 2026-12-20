@@ -25,6 +25,9 @@ def get_public_settings():
             # 非敏感运行参数：聊天保护与上下文窗口策略
             "chat_rate_limit": settings.CHAT_RATE_LIMIT,
             "chat_rate_window_seconds": settings.CHAT_RATE_WINDOW_SECONDS,
+            # 登录失败限流：非敏感，便于核对防爆破策略
+            "login_fail_limit": settings.LOGIN_FAIL_LIMIT,
+            "login_fail_window_seconds": settings.LOGIN_FAIL_WINDOW_SECONDS,
             "chat_history_max_messages": settings.CHAT_HISTORY_MAX_MESSAGES,
             "chat_history_summary_refresh_every": settings.CHAT_HISTORY_SUMMARY_REFRESH_EVERY,
             # RAG 相对阈值：非敏感，便于设置页核对当前召回策略
