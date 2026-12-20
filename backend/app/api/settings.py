@@ -11,6 +11,7 @@ def get_public_settings():
     返回可给前端看的运行配置。
 
     不包含 API Key。设置页先做只读展示，不在这里改 .env。
+    限流 / 历史窗口也下发：前端可对齐展示，避免只写死本地常量。
     """
     return {
         "success": True,
@@ -21,5 +22,10 @@ def get_public_settings():
             "qdrant_host": settings.QDRANT_HOST,
             "qdrant_port": settings.QDRANT_PORT,
             "qdrant_collection_name": settings.QDRANT_COLLECTION_NAME,
+            # 非敏感运行参数：聊天保护与上下文窗口策略
+            "chat_rate_limit": settings.CHAT_RATE_LIMIT,
+            "chat_rate_window_seconds": settings.CHAT_RATE_WINDOW_SECONDS,
+            "chat_history_max_messages": settings.CHAT_HISTORY_MAX_MESSAGES,
+            "chat_history_summary_refresh_every": settings.CHAT_HISTORY_SUMMARY_REFRESH_EVERY,
         },
     }
