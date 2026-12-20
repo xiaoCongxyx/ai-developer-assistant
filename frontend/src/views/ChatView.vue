@@ -224,19 +224,6 @@ const handleRegenerate = async (id: string) => {
   await generateAIResponse(userMessage.content, index)
 }
 
-// 测试流式数据
-const testStream = async () => {
-  const res = await streamChatMessage(
-    {
-      message: '你好',
-      history: [],
-    },
-    (_chunk) => {
-      // testStream：只验证能连通流式接口，不在控制台刷 chunk
-    },
-  )
-}
-
 const handleSend = async (content: string) => {
   if (!content.trim()) return
   // 防止重复发送
