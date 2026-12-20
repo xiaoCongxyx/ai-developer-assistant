@@ -53,6 +53,14 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
   { key: 'qdrant_host', label: 'Qdrant 主机', hint: '向量库存放地址' },
   { key: 'qdrant_port', label: 'Qdrant 端口', hint: '向量库服务端口' },
   { key: 'qdrant_collection_name', label: 'Collection', hint: '文档片段所在的集合名' },
+  { key: 'chat_rate_limit', label: '聊天限流次数', hint: '每用户时间窗口内最多请求次数' },
+  { key: 'chat_rate_window_seconds', label: '限流窗口（秒）', hint: '限流计数的时间窗口' },
+  { key: 'chat_history_max_messages', label: '历史消息窗口', hint: '拼 prompt 时最多带入的历史条数' },
+  {
+    key: 'chat_history_summary_refresh_every',
+    label: '摘要刷新增量',
+    hint: '历史再增加这么多条后重算摘要',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {

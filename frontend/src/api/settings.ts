@@ -7,6 +7,13 @@ export interface PublicSettings {
   qdrant_host: string;
   qdrant_port: number;
   qdrant_collection_name: string;
+  /** 每用户时间窗口内最多聊天请求次数（含 stream） */
+  chat_rate_limit: number;
+  chat_rate_window_seconds: number;
+  /** 拼 prompt / 前端发送 history 时的窗口条数 */
+  chat_history_max_messages: number;
+  /** 自上次摘要后 history 再增加这么多条则重算 */
+  chat_history_summary_refresh_every: number;
 }
 
 interface PublicSettingsResponse {
