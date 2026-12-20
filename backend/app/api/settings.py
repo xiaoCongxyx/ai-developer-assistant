@@ -29,5 +29,7 @@ def get_public_settings():
             "chat_history_summary_refresh_every": settings.CHAT_HISTORY_SUMMARY_REFRESH_EVERY,
             # RAG 相对阈值：非敏感，便于设置页核对当前召回策略
             "retrieval_relative_score_ratio": settings.RETRIEVAL_RELATIVE_SCORE_RATIO,
+            # 文档级去重上限：非敏感，便于核对召回多样性策略
+            "retrieval_max_chunks_per_document": settings.RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT,
         },
     }
