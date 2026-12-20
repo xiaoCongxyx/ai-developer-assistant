@@ -1,4 +1,4 @@
-"""CHUNK_SIZE / CHUNK_OVERLAP 启动期跨字段校验。"""
+"""切分与限流启动期校验。"""
 
 import unittest
 
@@ -8,7 +8,7 @@ from app.core.config import Settings
 
 
 def _base_kwargs(**overrides):
-    # 只测切分关系；其它必填给占位，不连真实服务
+    # 只测配置关系；其它必填给占位，不连真实服务
     data = {
         "llm_api_key": "ci",
         "llm_base_url": "https://example.com/v1",
@@ -35,3 +35,11 @@ class TestSettingsChunkValidation(unittest.TestCase):
     def test_chunk_size_must_be_positive(self):
         with self.assertRaises(ValidationError):
             Settings(**_base_kwargs(CHUNK_SIZE=0, CHUNK_OVERLAP=0))
+
+    def test_login_fail_limit_must_be_positive(self):
+        with self.assertRaises(ValidationError):
+            Settings(**_base_kwargs(LOGIN_FAIL_LIMIT=0))
+
+    def test_chat_rate_limit_must_be_positive(self):
+        with self.assertRaises(ValidationError):
+            Settings(**_base_kwargs(CHAT_RATE_LIMIT=0))
