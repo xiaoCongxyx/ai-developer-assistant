@@ -113,6 +113,11 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '工具调用超时（秒）',
     hint: '单个工具 asyncio.wait_for 的截止时间',
   },
+  {
+    key: 'tool_call_max_retries',
+    label: '工具失败重试次数',
+    hint: '失败后再试几次；0=不重试（总共只跑 1 次）',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {

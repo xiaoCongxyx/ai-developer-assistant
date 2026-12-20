@@ -47,3 +47,7 @@ class TestSettingsChunkValidation(unittest.TestCase):
     def test_tool_call_timeout_must_be_positive(self):
         with self.assertRaises(ValidationError):
             Settings(**_base_kwargs(TOOL_CALL_TIMEOUT_SECONDS=0))
+
+    def test_tool_call_max_retries_must_not_be_negative(self):
+        with self.assertRaises(ValidationError):
+            Settings(**_base_kwargs(TOOL_CALL_MAX_RETRIES=-1))

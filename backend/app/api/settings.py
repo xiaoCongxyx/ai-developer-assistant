@@ -45,5 +45,7 @@ def get_public_settings():
             "access_log_slow_request_ms": settings.ACCESS_LOG_SLOW_REQUEST_MS,
             # Agent 单工具超时（秒）：非敏感，便于核对 wait_for 阈值
             "tool_call_timeout_seconds": settings.TOOL_CALL_TIMEOUT_SECONDS,
+            # 失败后再试次数；0=不重试（总共只跑 1 次）
+            "tool_call_max_retries": settings.TOOL_CALL_MAX_RETRIES,
         },
     }

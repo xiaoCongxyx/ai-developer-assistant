@@ -33,6 +33,8 @@ export interface PublicSettings {
   access_log_slow_request_ms: number;
   /** Agent：单个工具调用超时秒数 */
   tool_call_timeout_seconds: number;
+  /** Agent：失败后再试次数；0=不重试 */
+  tool_call_max_retries: number;
 }
 
 interface PublicSettingsResponse {
