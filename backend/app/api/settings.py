@@ -36,5 +36,7 @@ def get_public_settings():
             # 入库切分：非敏感；改后需重跑文档任务才作用于旧向量
             "chunk_size": settings.CHUNK_SIZE,
             "chunk_overlap": settings.CHUNK_OVERLAP,
+            # 访问日志慢请求阈值（毫秒）：非敏感，便于核对 warning 门槛
+            "access_log_slow_request_ms": settings.ACCESS_LOG_SLOW_REQUEST_MS,
         },
     }
