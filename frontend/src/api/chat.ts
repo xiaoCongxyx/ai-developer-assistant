@@ -1,4 +1,3 @@
-import request from "@/utils/request"
 import { getAccessToken } from "@/utils/authToken"
 
 // 前端真正传给后端的消息，不需要携带 id、createdAt、loading 等 UI 信息。
@@ -17,15 +16,6 @@ export interface ChatRequest {
   knowledge_base_id?: number
   /** 可选；传入后端会话 id 时流式结束后会落库本轮消息 */
   conversation_id?: number
-}
-
-export interface ChatResponse {
-  success: boolean
-  content: string
-}
-
-export const sendChatMessage = (data: ChatRequest): Promise<ChatResponse> => {
-  return request.post('/chat', data)
 }
 
 function chatApiBaseUrl(): string {
