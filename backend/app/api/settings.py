@@ -27,5 +27,7 @@ def get_public_settings():
             "chat_rate_window_seconds": settings.CHAT_RATE_WINDOW_SECONDS,
             "chat_history_max_messages": settings.CHAT_HISTORY_MAX_MESSAGES,
             "chat_history_summary_refresh_every": settings.CHAT_HISTORY_SUMMARY_REFRESH_EVERY,
+            # RAG 相对阈值：非敏感，便于设置页核对当前召回策略
+            "retrieval_relative_score_ratio": settings.RETRIEVAL_RELATIVE_SCORE_RATIO,
         },
     }
