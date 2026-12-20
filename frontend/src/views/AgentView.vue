@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { ElMessage } from 'element-plus'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 import { formatAxiosApiError } from '@/utils/apiError'
@@ -285,6 +286,16 @@ async function handleTry(tool: ToolSummary) {
     runResults.value[tool.name] = response.content
     // 检索会带 references；其他工具通常是 null，按空列表展示。
     runReferences.value[tool.name] = response.references ?? []
+
+    // 检索类工具：带了知识库却无引用时，与 Chat 同一句诚实提示
+    if (
+      tool.name === 'search_knowledge_base' &&
+      built.knowledge_base_id != null &&
+      (response.references?.length ?? 0) === 0
+    ) {
+      ElMessage.warning('本轮没有知识库引用，回答可能未基于文档检索结果')
+    }
+
     const preview = response.content.trim().slice(0, 80) || '(空结果)'
     pushTrace(tool.name, true, preview, Math.round(performance.now() - started))
   } catch (error) {
