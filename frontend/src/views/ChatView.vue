@@ -98,8 +98,6 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
               try {
                 const rawReferences = JSON.parse(refMatch[1])
 
-                console.log('原始引用数量:', rawReferences.length, rawReferences)
-
                 // 1. 过滤掉没有知识库名称的引用（避免历史脏数据）
                 const filtered = rawReferences.filter((ref: any) => ref.knowledge_base_name != null)
 
@@ -114,8 +112,6 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
                 // 3. 按相似度降序排序，展示条数跟公开配置 Top-K 对齐
                 const sorted = uniqueReferences.sort((a: any, b: any) => b.score - a.score)
                 const topRefs = sorted.slice(0, publicSettingsStore.retrievalTopK)
-
-                console.log('去重后数量:', topRefs.length)
 
                 // 把引用存到当前正在生成的消息上
                 const conversation = chatStore.currentConversation
@@ -235,8 +231,8 @@ const testStream = async () => {
       message: '你好',
       history: [],
     },
-    (chunk) => {
-      console.log(`收到 chunk：${chunk}`)
+    (_chunk) => {
+      // testStream：只验证能连通流式接口，不在控制台刷 chunk
     },
   )
 }
