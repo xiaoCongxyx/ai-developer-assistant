@@ -31,6 +31,8 @@ export interface PublicSettings {
   chunk_overlap: number;
   /** 访问日志：超过该毫秒打 warning */
   access_log_slow_request_ms: number;
+  /** Agent：单个工具调用超时秒数 */
+  tool_call_timeout_seconds: number;
 }
 
 interface PublicSettingsResponse {

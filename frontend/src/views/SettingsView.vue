@@ -108,6 +108,11 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '慢请求阈值（ms）',
     hint: '访问日志超过该耗时升为 warning',
   },
+  {
+    key: 'tool_call_timeout_seconds',
+    label: '工具调用超时（秒）',
+    hint: '单个工具 asyncio.wait_for 的截止时间',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {
