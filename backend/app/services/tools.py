@@ -1,5 +1,6 @@
 from app.schemas.tool import Tool
 from app.models.document import Document
+from app.core.config import settings
 from app.core.database import SessionLocal
 from sqlalchemy import select
 from app.providers.llm import chat
@@ -105,7 +106,7 @@ async def search_knowledge_base(query: str, knowledge_base_id: int | None = None
         chunks = await _retrieval_service.search(
             db=db,
             query=query,
-            limit=5,
+            limit=settings.RETRIEVAL_TOP_K,
             knowledge_base_id=knowledge_base_id,
             score_threshold=None  # 使用 RetrievalService 内部的相对阈值
         )

@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     RETRIEVAL_RELATIVE_SCORE_RATIO: float = 0.85
     # 同一文档最多保留几条高分 Chunk，避免结果被单文档占满
     RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT: int = 2
+    # 向量检索先取的条数（Top-K），再做文档去重与相对阈值
+    RETRIEVAL_TOP_K: int = 5
 
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"

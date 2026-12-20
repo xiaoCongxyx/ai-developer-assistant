@@ -38,7 +38,8 @@ class RetrievalService:
     async def search(
         self, db: Session, 
         query: str, 
-        limit: int = 5, 
+        # None：用 Settings 的 Top-K；避免默认参数在定义时绑死数字
+        limit: int | None = None, 
         knowledge_base_id: int | None = None, 
         score_threshold: float | None = 0.6
     ) -> list[RetrievedChunk]:
@@ -59,8 +60,10 @@ class RetrievalService:
         if not query:
             return []
 
-        # limit 控制最多召回多少个 Chunk。
+        # limit 控制最多召回多少个 Chunk；未传则读配置
         # score_threshold 控制召回结果必须达到的最低分数。
+        if limit is None:
+            limit = settings.RETRIEVAL_TOP_K
         if limit <= 0:
             raise ValueError("limit 必须大于 0")
 
