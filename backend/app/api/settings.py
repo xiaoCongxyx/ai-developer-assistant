@@ -31,5 +31,7 @@ def get_public_settings():
             "retrieval_relative_score_ratio": settings.RETRIEVAL_RELATIVE_SCORE_RATIO,
             # 文档级去重上限：非敏感，便于核对召回多样性策略
             "retrieval_max_chunks_per_document": settings.RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT,
+            # 向量检索 Top-K：非敏感，便于核对先取多少条再过滤
+            "retrieval_top_k": settings.RETRIEVAL_TOP_K,
         },
     }
