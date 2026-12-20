@@ -22,6 +22,8 @@ def get_public_settings():
             "qdrant_host": settings.QDRANT_HOST,
             "qdrant_port": settings.QDRANT_PORT,
             "qdrant_collection_name": settings.QDRANT_COLLECTION_NAME,
+            # true=gRPC（需 6334）；false=HTTP（与默认 Compose 一致）
+            "qdrant_prefer_grpc": settings.QDRANT_PREFER_GRPC,
             # 非敏感运行参数：聊天保护与上下文窗口策略
             "chat_rate_limit": settings.CHAT_RATE_LIMIT,
             "chat_rate_window_seconds": settings.CHAT_RATE_WINDOW_SECONDS,
