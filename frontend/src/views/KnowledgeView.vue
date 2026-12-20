@@ -37,7 +37,6 @@ const fetchKnowledgeBases = async () => {
 
 // 创建
 const handleCreate = () => {
-  console.log('点击了新建知识库')
   isEdit.value = false
   editingId.value = null
 
@@ -49,7 +48,6 @@ const handleCreate = () => {
 
 // 编辑
 const handleEdit = (id: number) => {
-  console.log('编辑知识库:', id)
   const knowledgeBase = knowledgeBaseStore.knowledgeBases.find((v) => v.id === id)
 
   if (!knowledgeBase) return

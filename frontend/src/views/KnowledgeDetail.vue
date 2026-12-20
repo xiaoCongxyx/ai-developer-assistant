@@ -115,7 +115,6 @@ const handleSubmit = async (file: File) => {
   }
 
   uploading.value = true
-  console.log('上传文件File ==> ：', file)
   try {
     // ========== 测试用：模拟失败 START ==========
     // 取消下面注释，就能看到失败状态和重试按钮
@@ -179,7 +178,6 @@ const initialize = async () => {
 
 // 删除文档
 const handleDeleteDocument = async (documentId: number) => {
-  console.log('删除文档')
   try {
     await ElMessageBox.confirm(
       '删除文档后，其相关内容和向量数据也将无法继续使用，确定要删除吗？',

@@ -17,7 +17,6 @@ const dialogVisible = ref(false)
 const editingPrompt = ref<Prompt | null>(null)
 
 const handleEdit = (prompt: Prompt) => {
-  console.log('当前编辑 Prompt：', prompt)
   editingPrompt.value = prompt
   dialogVisible.value = true
 }
