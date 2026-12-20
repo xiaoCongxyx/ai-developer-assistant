@@ -183,8 +183,11 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     // 完成流式请求后要设置loading状态
     chatStore.finishStreamingMessage()
   } catch (error) {
-    // 用户主动停止：取消不当成接口异常（axios/fetch 两种形态由 isRequestAborted 统一识别）
-    if (isRequestAborted(error)) return
+    // 用户主动停止：取消不当成接口异常；但要收尾气泡 loading，保留已流出内容
+    if (isRequestAborted(error)) {
+      chatStore.finishStreamingMessage()
+      return
+    }
 
     console.error(error)
 
