@@ -13,6 +13,8 @@ const { knowledgeBases } = storeToRefs(knowledgeBaseStore)
 
 // 试跑状态
 const runningName = ref('')
+/** 单工具试跑的取消控制器；与工作流 / Code Agent 同一套 Abort。 */
+let tryAbortController: AbortController | null = null
 const runResults = ref<Record<string, string>>({})
 const runErrors = ref<Record<string, string>>({})
 const runReferences = ref<Record<string, ToolReference[]>>({})
@@ -74,6 +76,10 @@ function isRequestAborted(error: unknown): boolean {
 
 function stopDemoWorkflow() {
   workflowAbortController?.abort()
+}
+
+function stopTry() {
+  tryAbortController?.abort()
 }
 
 /** Agent 页统一走 axios 错误契约（detail / 429 / request_id） */
@@ -337,10 +343,12 @@ async function handleTry(tool: ToolSummary) {
   }
 
   runningName.value = tool.name
+  tryAbortController = new AbortController()
+  const signal = tryAbortController.signal
   runErrors.value[tool.name] = ''
   const started = performance.now()
   try {
-    const response = await executeTool(tool.name, built)
+    const response = await executeTool(tool.name, built, signal)
     runResults.value[tool.name] = response.content
     // 检索会带 references；其他工具通常是 null，按空列表展示。
     runReferences.value[tool.name] = response.references ?? []
@@ -357,11 +365,22 @@ async function handleTry(tool: ToolSummary) {
     const preview = response.content.trim().slice(0, 80) || '(空结果)'
     pushTrace(tool.name, true, preview, Math.round(performance.now() - started))
   } catch (error) {
+    if (isRequestAborted(error)) {
+      // 用户主动停止：记轨迹，不写该工具的 error 红条
+      pushTrace(
+        tool.name,
+        false,
+        '用户取消',
+        Math.round(performance.now() - started),
+      )
+      return
+    }
     console.error('试跑失败', error)
     const detail = apiErrorDetail(error, '试跑失败，请确认后端已启动')
     runErrors.value[tool.name] = detail
     pushTrace(tool.name, false, detail, Math.round(performance.now() - started))
   } finally {
+    tryAbortController = null
     runningName.value = ''
   }
 }
@@ -607,6 +626,13 @@ onMounted(async () => {
             @click="handleTry(tool)"
           >
             {{ runningName === tool.name ? '试跑中' : '试跑' }}
+          </el-button>
+          <el-button
+            plain
+            :disabled="runningName !== tool.name"
+            @click="stopTry"
+          >
+            停止
           </el-button>
         </footer>
 
