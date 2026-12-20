@@ -13,6 +13,7 @@ import { ElMessage } from 'element-plus'
 
 import { streamChatMessage } from '@/api/chat'
 import { NO_KB_REFERENCES_WARNING } from '@/constants/chat'
+import { isRequestAborted } from '@/utils/abort'
 import { formatFetchApiError } from '@/utils/apiError'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
@@ -182,12 +183,12 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     // 完成流式请求后要设置loading状态
     chatStore.finishStreamingMessage()
   } catch (error) {
-    // 如果错误类型是AbortError 代表是用户终止接口 不是接口出错 用户主动停止，不属于异常
-    if (error instanceof DOMException && error.name === 'AbortError') return
+    // 用户主动停止：取消不当成接口异常（axios/fetch 两种形态由 isRequestAborted 统一识别）
+    if (isRequestAborted(error)) return
 
     console.error(error)
 
-    // 与 axios 页同一套文案契约；AbortError 已在上方 return
+    // 与 axios 页同一套文案契约；用户取消已在上方 return
     const message = formatFetchApiError(error, '服务器连接失败，请稍后重试。')
     const status = (error as { status?: number })?.status
 

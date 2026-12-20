@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
 import { NO_KB_REFERENCES_WARNING } from '@/constants/chat'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
+import { isRequestAborted } from '@/utils/abort'
 import { formatAxiosApiError } from '@/utils/apiError'
 import md from '@/utils/markdown'
 
@@ -64,14 +65,6 @@ function pushTrace(
     },
     ...runTrace.value,
   ]
-}
-
-/** axios 取消：code 多为 ERR_CANCELED，不当成业务失败。 */
-function isRequestAborted(error: unknown): boolean {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    return (error as { code?: string }).code === 'ERR_CANCELED'
-  }
-  return error instanceof DOMException && error.name === 'AbortError'
 }
 
 function stopDemoWorkflow() {
