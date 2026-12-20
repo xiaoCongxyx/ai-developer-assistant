@@ -51,3 +51,11 @@ class TestSettingsChunkValidation(unittest.TestCase):
     def test_tool_call_max_retries_must_not_be_negative(self):
         with self.assertRaises(ValidationError):
             Settings(**_base_kwargs(TOOL_CALL_MAX_RETRIES=-1))
+
+    def test_agent_max_tool_steps_must_be_positive(self):
+        with self.assertRaises(ValidationError):
+            Settings(**_base_kwargs(AGENT_MAX_TOOL_STEPS=0))
+
+    def test_agent_max_search_steps_must_be_positive(self):
+        with self.assertRaises(ValidationError):
+            Settings(**_base_kwargs(AGENT_MAX_SEARCH_STEPS=0))

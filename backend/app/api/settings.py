@@ -47,5 +47,7 @@ def get_public_settings():
             "tool_call_timeout_seconds": settings.TOOL_CALL_TIMEOUT_SECONDS,
             # 失败后再试次数；0=不重试（总共只跑 1 次）
             "tool_call_max_retries": settings.TOOL_CALL_MAX_RETRIES,
+            "agent_max_tool_steps": settings.AGENT_MAX_TOOL_STEPS,
+            "agent_max_search_steps": settings.AGENT_MAX_SEARCH_STEPS,
         },
     }

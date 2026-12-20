@@ -35,6 +35,10 @@ export interface PublicSettings {
   tool_call_timeout_seconds: number;
   /** Agent：失败后再试次数；0=不重试 */
   tool_call_max_retries: number;
+  /** Agent 主循环最多工具轮次 */
+  agent_max_tool_steps: number;
+  /** 需要检索时最多 search 次数 */
+  agent_max_search_steps: number;
 }
 
 interface PublicSettingsResponse {

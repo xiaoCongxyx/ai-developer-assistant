@@ -118,6 +118,16 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '工具失败重试次数',
     hint: '失败后再试几次；0=不重试（总共只跑 1 次）',
   },
+  {
+    key: 'agent_max_tool_steps',
+    label: 'Agent 工具轮次上限',
+    hint: '主循环最多跑几轮工具调用，防止无限循环',
+  },
+  {
+    key: 'agent_max_search_steps',
+    label: '检索次数上限',
+    hint: '需要检索时最多调用 search 几次（含强制首检）',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {
