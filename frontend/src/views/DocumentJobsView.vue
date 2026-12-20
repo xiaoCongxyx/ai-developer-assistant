@@ -12,6 +12,7 @@ import {
   type DeadLetterItem,
 } from '@/api/documentJobs'
 import { PENDING_BACKLOG_WARN } from '@/constants/queue'
+import { formatAxiosApiError } from '@/utils/apiError'
 import { storage } from '@/utils/storage'
 import { STORAGE_KEYS } from '@/utils/storage/keys'
 
@@ -32,12 +33,6 @@ const autoRefresh = ref(readAutoRefreshPreference())
 const lastRefreshedAt = ref<Date | null>(null)
 
 let timer: ReturnType<typeof setInterval> | null = null
-
-function errorDetail(error: unknown): string {
-  const detail = (error as { response?: { data?: { detail?: string } } })?.response
-    ?.data?.detail
-  return typeof detail === 'string' ? detail : ''
-}
 
 function formatTime(date: Date): string {
   return date.toLocaleTimeString('zh-CN', { hour12: false })
@@ -70,7 +65,7 @@ async function refresh(options?: { silent?: boolean }) {
     console.error(error)
     // 定时静默刷新失败不弹 Toast，避免刷屏
     if (!silent) {
-      ElMessage.error(errorDetail(error) || '加载队列状态失败')
+      ElMessage.error(formatAxiosApiError(error, '加载队列状态失败'))
     }
   } finally {
     if (!silent) loading.value = false
@@ -123,7 +118,7 @@ async function onReplay() {
     await refresh()
   } catch (error) {
     console.error(error)
-    const detail = errorDetail(error) || '重放失败'
+    const detail = formatAxiosApiError(error, '重放失败')
     // 空队列用 warning，避免当成系统崩溃
     if (detail.includes('死信队列为空')) {
       ElMessage.warning(detail)
@@ -150,7 +145,7 @@ async function onPurgeMissing() {
     await refresh()
   } catch (error) {
     console.error(error)
-    ElMessage.error(errorDetail(error) || '清理失败')
+    ElMessage.error(formatAxiosApiError(error, '清理失败'))
   } finally {
     acting.value = false
   }
@@ -171,7 +166,7 @@ async function onReplayRow(row: DeadLetterItem) {
     await refresh()
   } catch (error) {
     console.error(error)
-    ElMessage.error(errorDetail(error) || '重放失败')
+    ElMessage.error(formatAxiosApiError(error, '重放失败'))
     await refresh()
   } finally {
     acting.value = false
@@ -193,7 +188,7 @@ async function onRemoveRow(row: DeadLetterItem) {
     await refresh()
   } catch (error) {
     console.error(error)
-    ElMessage.error(errorDetail(error) || '清除失败')
+    ElMessage.error(formatAxiosApiError(error, '清除失败'))
   } finally {
     acting.value = false
   }
