@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 
 import ChatHeader from '@/components/chat/ChatHeader.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
 
 import { useChatStore } from '@/stores/chat'
+import { usePublicSettingsStore } from '@/stores/publicSettings'
 import { createMessage } from '@/utils/chat'
 
 import { ElMessage } from 'element-plus'
 
 import { streamChatMessage } from '@/api/chat'
-import { getPublicSettings } from '@/api/settings'
-import { CHAT_HISTORY_MAX_MESSAGES } from '@/constants/chat'
 import { formatFetchApiError } from '@/utils/apiError'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
@@ -21,20 +20,11 @@ import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 
 const chatStore = useChatStore()
 const knowledgeBaseStore = useKnowledgeBaseStore()
+const publicSettingsStore = usePublicSettingsStore()
 
-// 默认用本地常量；公开配置拉取成功后覆盖，与后端窗口对齐
-const historyMaxMessages = ref(CHAT_HISTORY_MAX_MESSAGES)
-
-onMounted(async () => {
-  try {
-    const res = await getPublicSettings()
-    const n = res.settings.chat_history_max_messages
-    if (typeof n === 'number' && n > 0) {
-      historyMaxMessages.value = n
-    }
-  } catch {
-    // 配置拉失败不挡聊天，继续用默认窗口
-  }
+onMounted(() => {
+  // 与 Settings 共用一次公开配置；失败时 store 回落本地常量
+  void publicSettingsStore.loadOnce()
 })
 
 // 终止请求
@@ -72,7 +62,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
           content: v.content,
         })) ?? []
     // 优先用公开配置下发的窗口；落库/侧边栏仍用完整本地消息
-    const history = allHistory.slice(-historyMaxMessages.value)
+    const history = allHistory.slice(-publicSettingsStore.historyMaxMessages)
 
     // 流式请求返回结果
     let buffer = ''

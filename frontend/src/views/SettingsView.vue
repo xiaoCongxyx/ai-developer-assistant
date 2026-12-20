@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { getReady, type ReadyResponse } from '@/api/health'
-import { getPublicSettings, type PublicSettings } from '@/api/settings'
+import type { PublicSettings } from '@/api/settings'
 import { PENDING_BACKLOG_WARN } from '@/constants/queue'
+import { usePublicSettingsStore } from '@/stores/publicSettings'
 
-const settings = ref<PublicSettings | null>(null)
-const loading = ref(false)
-const loadError = ref('')
+const publicSettingsStore = usePublicSettingsStore()
+// storeToRefs：模板里仍写 settings / loading，且保持响应式
+const { settings, loading, loadError } = storeToRefs(publicSettingsStore)
 
 const ready = ref<ReadyResponse | null>(null)
 const readyError = ref('')
@@ -113,17 +115,8 @@ function onReadyVisibilityChange() {
 }
 
 onMounted(async () => {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const response = await getPublicSettings()
-    settings.value = response.settings
-  } catch (error) {
-    console.error('加载公开配置失败', error)
-    loadError.value = '配置加载失败，请确认后端已启动'
-  } finally {
-    loading.value = false
-  }
+  // 与 Chat 共用公开配置缓存；Chat 先打开过则这里不会重复请求
+  await publicSettingsStore.loadOnce()
 
   await loadReady()
   startReadyAutoRefresh()
