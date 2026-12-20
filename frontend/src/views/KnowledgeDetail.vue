@@ -16,6 +16,8 @@ const router = useRouter()
 
 const uploadDialogVisible = ref(false)
 const uploading = ref(false)
+/** HTTP 上传发送进度 0~100；仅传输阶段，索引仍靠轮询 status。 */
+const uploadPercent = ref(0)
 /** 上传进行中的取消控制器；弹窗「停止上传」时 abort。 */
 let uploadAbortController: AbortController | null = null
 const initializing = ref(false) // 页面初始化加载状态
@@ -122,11 +124,19 @@ const handleSubmit = async (file: File) => {
   }
 
   uploading.value = true
+  uploadPercent.value = 0
   uploadAbortController = new AbortController()
   const signal = uploadAbortController.signal
   try {
     // 上传成功后 Store 已本地追加，无需重复拉取
-    await documentStore.uploadDocument(knowledgeBaseId.value, file, signal)
+    await documentStore.uploadDocument(
+      knowledgeBaseId.value,
+      file,
+      signal,
+      (percent) => {
+        uploadPercent.value = percent
+      },
+    )
 
     ElMessage.success('文档上传成功，正在处理索引...')
     uploadDialogVisible.value = false
@@ -147,6 +157,7 @@ const handleSubmit = async (file: File) => {
   } finally {
     uploadAbortController = null
     uploading.value = false
+    uploadPercent.value = 0
   }
 }
 
@@ -303,6 +314,7 @@ onUnmounted(() => {
         <DocumentUploadDialog
           v-model="uploadDialogVisible"
           :submitting="uploading"
+          :progress="uploadPercent"
           @submit="handleSubmit"
           @cancel="stopUpload"
         />

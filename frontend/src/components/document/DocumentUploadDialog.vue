@@ -6,6 +6,8 @@ import { ref, watch } from 'vue'
 const props = defineProps<{
   modelValue: boolean
   submitting: boolean
+  /** HTTP 发送进度 0~100；未上传时为 0 */
+  progress?: number
 }>()
 
 const emit = defineEmits<{
@@ -110,6 +112,11 @@ const handleSubmit = () => {
       </template>
     </el-upload>
 
+    <div v-if="submitting" class="upload-progress">
+      <el-progress :percentage="progress ?? 0" :stroke-width="10" />
+      <p class="upload-progress__hint">正在上传文件（不含后端索引）</p>
+    </div>
+
     <template #footer>
       <el-button @click="handleClose">
         {{ submitting ? '停止上传' : '取消' }}
@@ -127,5 +134,15 @@ const handleSubmit = () => {
 }
 .el-upload {
   width: 100%;
+}
+
+.upload-progress {
+  margin-top: 16px;
+}
+
+.upload-progress__hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary, #909399);
 }
 </style>
