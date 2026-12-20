@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.document import Document
 
 from app.services.chunking import split_text
@@ -36,8 +37,12 @@ def process_document_chunks(db: Session, document: Document) -> list:
             "DocumentContent 不存在，无法进行 Chunking"
         )
 
-    # 调用纯 Chunking 算法
-    chunks = split_text(document_content.content, chunk_size=500, chunk_overlap=100)
+    # 切分参数来自配置；改 env 后需重跑文档才会更新已有向量
+    chunks = split_text(
+        document_content.content,
+        chunk_size=settings.CHUNK_SIZE,
+        chunk_overlap=settings.CHUNK_OVERLAP,
+    )
 
     if not chunks:
         raise ValueError(

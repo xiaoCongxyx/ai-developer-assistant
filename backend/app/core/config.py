@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT: int = 2
     # 向量检索先取的条数（Top-K），再做文档去重与相对阈值
     RETRIEVAL_TOP_K: int = 5
+    # 入库切分：块大小与重叠；改后需重跑文档任务才作用于旧数据
+    CHUNK_SIZE: int = 500
+    CHUNK_OVERLAP: int = 100
 
     # 文档处理任务队列 / 死信队列 key
     DOCUMENT_JOB_QUEUE_KEY: str = "document:jobs"
