@@ -79,13 +79,21 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_chunk_params(self):
-        # 启动期拦住坏 .env，避免文档任务跑到一半才 ValueError
+        # 启动期校验：切分关系 + 限流正数，避免坏 .env 拖到运行时才爆
         if self.CHUNK_SIZE <= 0:
             raise ValueError("CHUNK_SIZE 必须大于 0")
         if self.CHUNK_OVERLAP < 0:
             raise ValueError("CHUNK_OVERLAP 不能小于 0")
         if self.CHUNK_OVERLAP >= self.CHUNK_SIZE:
             raise ValueError("CHUNK_OVERLAP 必须小于 CHUNK_SIZE")
+        if self.LOGIN_FAIL_LIMIT <= 0:
+            raise ValueError("LOGIN_FAIL_LIMIT 必须大于 0")
+        if self.LOGIN_FAIL_WINDOW_SECONDS <= 0:
+            raise ValueError("LOGIN_FAIL_WINDOW_SECONDS 必须大于 0")
+        if self.CHAT_RATE_LIMIT <= 0:
+            raise ValueError("CHAT_RATE_LIMIT 必须大于 0")
+        if self.CHAT_RATE_WINDOW_SECONDS <= 0:
+            raise ValueError("CHAT_RATE_WINDOW_SECONDS 必须大于 0")
         return self
 
     class Config:
