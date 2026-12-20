@@ -7,6 +7,8 @@ export interface PublicSettings {
   qdrant_host: string;
   qdrant_port: number;
   qdrant_collection_name: string;
+  /** true=gRPC（需映射 6334）；false=HTTP */
+  qdrant_prefer_grpc: boolean;
   /** 每用户时间窗口内最多聊天请求次数（含 stream） */
   chat_rate_limit: number;
   chat_rate_window_seconds: number;
