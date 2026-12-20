@@ -73,6 +73,11 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '每文档 Chunk 上限',
     hint: '同一文档最多保留几条，提升结果多样性',
   },
+  {
+    key: 'retrieval_top_k',
+    label: '检索 Top-K',
+    hint: '向量库先取多少条，再去做重与相对阈值',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {

@@ -18,6 +18,8 @@ export interface PublicSettings {
   retrieval_relative_score_ratio: number;
   /** RAG：同一文档最多保留的高分 Chunk 数 */
   retrieval_max_chunks_per_document: number;
+  /** RAG：向量检索先取的条数（Top-K） */
+  retrieval_top_k: number;
 }
 
 interface PublicSettingsResponse {
