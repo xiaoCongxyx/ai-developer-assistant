@@ -110,16 +110,23 @@ export const useDocumentStore = defineStore('document', () => {
    * @param knowledgeBaseId 知识库 ID
    * @param file 待上传文件
    * @param signal 可选：取消上传（透传给 API；用户取消时 axios 抛 ERR_CANCELED）
+   * @param onProgress 可选：HTTP 发送进度 0~100（透传；不含后端索引）
    */
   const uploadDocument = async (
     knowledgeBaseId: number,
     file: File,
     signal?: AbortSignal,
+    onProgress?: (percent: number) => void,
   ): Promise<Document> => {
     if (!isValidId(knowledgeBaseId)) {
       throw new Error('知识库 ID 无效')
     }
-    const document = await uploadDocumentApi(knowledgeBaseId, file, signal)
+    const document = await uploadDocumentApi(
+      knowledgeBaseId,
+      file,
+      signal,
+      onProgress,
+    )
 
     documents.value.unshift(document)
 
