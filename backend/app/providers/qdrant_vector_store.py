@@ -22,9 +22,10 @@ class QdrantVectorStore(VectorStore):
         self,
         host: str = "localhost",
         port: int = 6333,
-        prefer_grpc: bool = True
+        # 默认 HTTP：与 QDRANT_PORT / Compose 只映射 6333 对齐；要 gRPC 时再显式 True 并开放 6334
+        prefer_grpc: bool = False,
     ) -> None:
-        """初始化异步客户端，默认启用 gRPC 提升吞吐"""
+        """初始化异步客户端；本地 Compose 默认 HTTP，避免误连未映射的 6334。"""
         # AsyncQdrantClient 用于异步访问 Qdrant。
         if not host.strip():
             raise ValueError("Qdrant host 不能为空")
@@ -33,7 +34,7 @@ class QdrantVectorStore(VectorStore):
 
         self.host = host
         self.port = port
-        self.client = AsyncQdrantClient(host=host, port=port,prefer_grpc=prefer_grpc)
+        self.client = AsyncQdrantClient(host=host, port=port, prefer_grpc=prefer_grpc)
 
     async def close(self) -> None:
         """优雅关闭客户端连接（应用退出时调用）"""
