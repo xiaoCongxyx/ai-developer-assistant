@@ -1,3 +1,4 @@
+import { LONG_REQUEST_TIMEOUT_MS } from '@/constants/http'
 import request from '@/utils/request'
 
 import type { Document } from '@/types/document'
@@ -72,7 +73,7 @@ export const uploadDocument = async (
       signal,
       // 上传比普通 CRUD 慢；覆盖全局 10s，避免大文件慢网误超时
       //（与 executeTool 单独加长超时同一思路；索引仍是异步，这里只覆盖「文件送达 API」）
-      timeout: 60000,
+      timeout: LONG_REQUEST_TIMEOUT_MS,
       // axios 上传进度：loaded/total → 百分比；total 缺失时不瞎报
       onUploadProgress: (event) => {
         if (!onProgress) return

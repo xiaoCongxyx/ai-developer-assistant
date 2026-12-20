@@ -1,0 +1,6 @@
+/**
+ * 长请求超时（毫秒）。
+ * axios 全局默认 10s 适合 CRUD；上传 / 工具试跑（含调模型）需要更长。
+ * 面试点：按接口覆盖 timeout，不要抬高全局默认拖慢失败发现。
+ */
+export const LONG_REQUEST_TIMEOUT_MS = 60_000

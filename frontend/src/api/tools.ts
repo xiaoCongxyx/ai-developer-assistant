@@ -1,3 +1,4 @@
+import { LONG_REQUEST_TIMEOUT_MS } from "@/constants/http";
 import request from "@/utils/request";
 
 // 工具摘要。
@@ -57,7 +58,7 @@ export async function executeTool(
       arguments: arguments_,
     },
     {
-      timeout: 60000,
+      timeout: LONG_REQUEST_TIMEOUT_MS,
       signal,
     },
   );
