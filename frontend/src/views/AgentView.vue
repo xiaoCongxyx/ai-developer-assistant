@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
+import { NO_KB_REFERENCES_WARNING } from '@/constants/chat'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 import { formatAxiosApiError } from '@/utils/apiError'
 import md from '@/utils/markdown'
@@ -293,7 +294,7 @@ async function handleTry(tool: ToolSummary) {
       built.knowledge_base_id != null &&
       (response.references?.length ?? 0) === 0
     ) {
-      ElMessage.warning('本轮没有知识库引用，回答可能未基于文档检索结果')
+      ElMessage.warning(NO_KB_REFERENCES_WARNING)
     }
 
     const preview = response.content.trim().slice(0, 80) || '(空结果)'

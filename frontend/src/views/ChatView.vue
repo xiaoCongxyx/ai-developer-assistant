@@ -12,6 +12,7 @@ import { createMessage } from '@/utils/chat'
 import { ElMessage } from 'element-plus'
 
 import { streamChatMessage } from '@/api/chat'
+import { NO_KB_REFERENCES_WARNING } from '@/constants/chat'
 import { formatFetchApiError } from '@/utils/apiError'
 import { generateTitle, isDefaultConversationTitle } from '@/utils/conversation'
 import type { Reference } from '@/types/chat'
@@ -179,7 +180,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
 
     // 选了知识库却没有引用：可能是未命中，也可能是检索侧故障
     if (knowledgeBaseStore.selectedKnowledgeBaseId != null && !gotReferences) {
-      ElMessage.warning('本轮没有知识库引用，回答可能未基于文档检索结果')
+      ElMessage.warning(NO_KB_REFERENCES_WARNING)
     }
 
     // 完成流式请求后要设置loading状态
