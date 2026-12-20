@@ -78,6 +78,16 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '检索 Top-K',
     hint: '向量库先取多少条，再去做重与相对阈值',
   },
+  {
+    key: 'chunk_size',
+    label: '切分块大小',
+    hint: '每块最大字符数；改后需重跑文档才作用于旧向量',
+  },
+  {
+    key: 'chunk_overlap',
+    label: '切分重叠',
+    hint: '相邻块重叠字符数，减轻答案卡在切缝上',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {

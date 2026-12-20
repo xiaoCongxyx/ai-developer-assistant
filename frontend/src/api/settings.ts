@@ -20,6 +20,10 @@ export interface PublicSettings {
   retrieval_max_chunks_per_document: number;
   /** RAG：向量检索先取的条数（Top-K） */
   retrieval_top_k: number;
+  /** 入库切分：每块最大字符数 */
+  chunk_size: number;
+  /** 入库切分：相邻块重叠字符数 */
+  chunk_overlap: number;
 }
 
 interface PublicSettingsResponse {
