@@ -16,6 +16,8 @@ export interface PublicSettings {
   chat_history_summary_refresh_every: number;
   /** RAG：相对分数阈值 = 最高分 × 该比例 */
   retrieval_relative_score_ratio: number;
+  /** RAG：同一文档最多保留的高分 Chunk 数 */
+  retrieval_max_chunks_per_document: number;
 }
 
 interface PublicSettingsResponse {

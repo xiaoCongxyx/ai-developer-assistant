@@ -68,6 +68,11 @@ const rows: { key: keyof PublicSettings; label: string; hint: string }[] = [
     label: '检索相对阈值',
     hint: '只保留分数 ≥ 最高分×该比例的片段',
   },
+  {
+    key: 'retrieval_max_chunks_per_document',
+    label: '每文档 Chunk 上限',
+    hint: '同一文档最多保留几条，提升结果多样性',
+  },
 ]
 
 async function loadReady(options?: { silent?: boolean }) {
