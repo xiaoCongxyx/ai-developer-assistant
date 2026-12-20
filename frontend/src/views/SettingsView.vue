@@ -164,6 +164,16 @@ const settingGroups: SettingsGroup[] = [
   },
 ]
 
+// 穷尽检查：PublicSettings 有字段却没进任何分组时，type-check 会红
+type CoveredSettingsKey = (typeof settingGroups)[number]['rows'][number]['key']
+type MissingSettingsKey = Exclude<keyof PublicSettings, CoveredSettingsKey>
+type AssertAllSettingsCovered = [MissingSettingsKey] extends [never]
+  ? true
+  : `设置页缺少字段: ${MissingSettingsKey & string}`
+
+const _assertAllSettingsCovered: AssertAllSettingsCovered = true
+void _assertAllSettingsCovered
+
 async function loadReady(options?: { silent?: boolean }) {
   // 定时静默刷新不抢手动按钮的 loading，避免按钮一直转圈
   if (!options?.silent) readyLoading.value = true
