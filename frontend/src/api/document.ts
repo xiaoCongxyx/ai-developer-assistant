@@ -16,19 +16,6 @@ export const getDocuments = async (knowledgeBaseId: number) => {
 }
 
 /**
- * 获取单个文档详情
- * @param knowledgeBaseId 知识库 ID
- * @param documentId 文档 ID
- */
-export const getDocument = async (knowledgeBaseId: number, documentId: number) => {
-  const res = await request.get<Document, Document>(
-    `/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`,
-  )
-
-  return res
-}
-
-/**
  * 删除文档
  * @param knowledgeBaseId 知识库 ID
  * @param documentId 文档 ID

@@ -11,11 +11,6 @@ export const getKnowledgeBases = async () => {
   return request.get<KnowledgeBase[], KnowledgeBase[]>('/knowledge-bases');
 };
 
-/** 获取单个知识库详情 */
-export const getKnowledgeBase = async (knowledgeBaseId: number) => {
-  return request.get<KnowledgeBase, KnowledgeBase>(`/knowledge-bases/${knowledgeBaseId}`);
-};
-
 /** 创建知识库 */
 export const createKnowledgeBase = async (data: CreateKnowledgeBaseData) => {
   return request.post<KnowledgeBase, KnowledgeBase>('/knowledge-bases', data);
