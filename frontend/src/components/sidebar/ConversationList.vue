@@ -6,14 +6,17 @@ import { Plus } from '@element-plus/icons-vue'
 const chatStore = useChatStore()
 
 const createChat = () => {
+  if (chatStore.loading) return
   void chatStore.createConversation()
 }
 
 const handleSelect = (id: string) => {
+  if (chatStore.loading) return
   void chatStore.switchConversation(id)
 }
 
 const handleDelete = (id: string) => {
+  if (chatStore.loading) return
   void chatStore.deleteConversation(id)
 }
 </script>
@@ -21,7 +24,13 @@ const handleDelete = (id: string) => {
 <template>
   <div class="conversation">
     <!-- 新建对话按钮 -->
-    <el-button type="primary" :icon="Plus" class="new-chat" @click="createChat">
+    <el-button
+      type="primary"
+      :icon="Plus"
+      class="new-chat"
+      :disabled="chatStore.loading"
+      @click="createChat"
+    >
       新建对话
     </el-button>
 
@@ -29,12 +38,13 @@ const handleDelete = (id: string) => {
     <div class="section-title">聊天记录</div>
 
     <!-- 会话列表 -->
-    <div class="list-wrapper">
+    <div class="list-wrapper" :class="{ 'is-busy': chatStore.loading }">
       <ConversationItem
         v-for="item in chatStore.conversations"
         :key="item.id"
         :conversation="item"
         :active="item.id === chatStore.currentConversationId"
+        :disabled="chatStore.loading"
         @select="handleSelect(item.id)"
         @delete="handleDelete"
       />
@@ -74,6 +84,10 @@ const handleDelete = (id: string) => {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.list-wrapper.is-busy {
+  opacity: 0.85;
 }
 
 /* 滚动条适配明暗 */

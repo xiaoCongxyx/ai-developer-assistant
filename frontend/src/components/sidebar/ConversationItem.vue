@@ -5,6 +5,8 @@ import { Close } from '@element-plus/icons-vue'
 const props = defineProps<{
   conversation: Conversation
   active: boolean
+  /** 流式生成中：不可点选/删除 */
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -13,19 +15,31 @@ const emit = defineEmits<{
 }>()
 
 const handleClick = () => {
+  if (props.disabled) return
   emit('select')
 }
 
 const handleDelete = (e: MouseEvent) => {
   e.stopPropagation() // 阻止冒泡 → 不触发选中
+  if (props.disabled) return
   emit('delete', props.conversation.id)
 }
 </script>
 
 <template>
-  <div class="conversation-item" :class="{ active }" @click="handleClick">
+  <div
+    class="conversation-item"
+    :class="{ active, disabled }"
+    @click="handleClick"
+  >
     <span class="title">{{ conversation.title }}</span>
-    <el-button text :icon="Close" class="delete-btn" @click="handleDelete" />
+    <el-button
+      text
+      :icon="Close"
+      class="delete-btn"
+      :disabled="disabled"
+      @click="handleDelete"
+    />
   </div>
 </template>
 
@@ -51,6 +65,12 @@ const handleDelete = (e: MouseEvent) => {
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
   font-weight: 500;
+}
+
+.conversation-item.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* 标题文本：超长省略 */
