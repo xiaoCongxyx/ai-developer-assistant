@@ -39,6 +39,10 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      # 纯函数 / 工具单测；与本地 npm test 一致
+      - name: Unit test
+        run: npm test
+
       # 只打包、不再跑一遍 tsc：捕获 Vite 构建期错误（type-check 覆盖不到的）
       - name: Build
         run: npm run build-only
