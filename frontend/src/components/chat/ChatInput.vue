@@ -51,7 +51,13 @@ const handleKeyDown = (event: KeyboardEvent) => {
       @keydown="handleKeyDown"
     />
     <div class="input-footer">
-      <span class="tip">Enter 发送 · Shift + Enter 换行</span>
+      <span class="tip">
+        {{
+          loading
+            ? '正在生成，可点击停止'
+            : 'Enter 发送 · Shift + Enter 换行'
+        }}
+      </span>
       <el-button v-if="!loading" type="primary" @click="sendMsg"> 发送 </el-button>
       <el-button v-else type="danger" @click="emit('stop')"> 停止生成 </el-button>
     </div>
