@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 
 const emit = defineEmits<{
   send: [content: string]
@@ -8,6 +10,19 @@ const emit = defineEmits<{
 
 const props = defineProps<{ loading: boolean }>()
 const inputValue = ref('')
+
+const knowledgeBaseStore = useKnowledgeBaseStore()
+const { knowledgeBases, selectedKnowledgeBaseId } = storeToRefs(knowledgeBaseStore)
+
+/** 输入框提示当前检索范围，避免顶栏选了库但用户无感知 */
+const inputPlaceholder = computed(() => {
+  const id = selectedKnowledgeBaseId.value
+  if (id == null) return '请输入你的问题...（检索全部知识库）'
+  const name = knowledgeBases.value.find((item) => item.id === id)?.name
+  return name
+    ? `请输入你的问题...（当前知识库：${name}）`
+    : '请输入你的问题...'
+})
 
 const sendMsg = () => {
   const content = inputValue.value.trim()
@@ -31,7 +46,8 @@ const handleKeyDown = (event: KeyboardEvent) => {
       v-model="inputValue"
       type="textarea"
       :rows="3"
-      placeholder="请输入你的问题..."
+      :placeholder="inputPlaceholder"
+      :disabled="loading"
       @keydown="handleKeyDown"
     />
     <div class="input-footer">
