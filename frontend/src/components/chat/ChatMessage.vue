@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Message } from '@/types/chat'
+import { useChatStore } from '@/stores/chat'
 import md from '@/utils/markdown'
 import { computed, ref } from 'vue'
 
@@ -10,6 +11,8 @@ const msgProps = defineProps<{
 const emit = defineEmits<{
   regenerate: []
 }>()
+
+const chatStore = useChatStore()
 
 // 渲染消息内容
 const htmlContent = computed(() => {
@@ -36,6 +39,7 @@ const copyMessage = async () => {
 
 // 重新生成消息
 const handleRegenerate = () => {
+  if (chatStore.loading) return
   emit('regenerate')
 }
 
@@ -97,7 +101,15 @@ const isUser = computed(() => msgProps.message.role === 'user')
         class="message-actions"
       >
         <el-button text size="small" @click="copyMessage">复制</el-button>
-        <el-button text size="small" type="primary" @click="handleRegenerate">重新生成</el-button>
+        <el-button
+          text
+          size="small"
+          type="primary"
+          :disabled="chatStore.loading"
+          @click="handleRegenerate"
+        >
+          重新生成
+        </el-button>
       </div>
     </div>
   </div>
