@@ -21,6 +21,10 @@ export const useAuthStore = defineStore('auth', () => {
     clearAccessToken()
     token.value = null
     user.value = null
+    // 退出/会话失效后清检索范围偏好，避免下一账号继承上一账号选中的知识库
+    void import('@/stores/knowledgeBase').then(({ useKnowledgeBaseStore }) => {
+      useKnowledgeBaseStore().selectedKnowledgeBaseId = null
+    })
   }
 
   async function login(payload: LoginPayload) {
