@@ -62,6 +62,8 @@ docker compose down
 cd frontend
 npm install
 npm run dev
+# 纯函数单测（Vitest；CI 的 frontend-ci 也会跑）
+npm test
 ```
 
 **Backend**
