@@ -135,7 +135,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
           }
         }
       },
-      abortController.signal,
+      { signal: abortController.signal },
     )
 
     // 选了知识库却没有引用：可能是未命中，也可能是检索侧故障

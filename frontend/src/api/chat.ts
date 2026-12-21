@@ -23,10 +23,18 @@ function chatApiBaseUrl(): string {
   return import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 }
 
+/** 流式聊天可选配置：取消由页面 AbortController 持有 */
+export type StreamChatOptions = {
+  signal?: AbortSignal
+}
+
 // 流式聊天：fetch 不走 axios 拦截器，必须手动带 Bearer，否则后端 401。
 export const streamChatMessage = async (
-  data: ChatRequest, onChunk: (chunk: string) => void, signal?: AbortSignal
+  data: ChatRequest,
+  onChunk: (chunk: string) => void,
+  options?: StreamChatOptions,
 ) => {
+  const { signal } = options ?? {}
   const token = getAccessToken()
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -42,7 +50,7 @@ export const streamChatMessage = async (
       method: 'POST',
       headers,
       body: JSON.stringify(data),
-      signal
+      signal,
     },
   )
 
