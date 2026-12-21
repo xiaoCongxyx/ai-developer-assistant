@@ -128,15 +128,23 @@ docker compose up -d postgres
 
 | Workflow | 做什么 |
 |---|---|
-| `frontend-ci` | `frontend` 下 `npm ci` + `npm run type-check` |
-| `backend-ci` | 安装 `requirements.txt`，跑可离线单测（tool / search_scope / login_rate_limit / job_queue） |
+| `frontend-ci` | `frontend` 下 `npm ci` + `type-check` + `npm test` + `build-only` |
+| `backend-ci` | 安装 `requirements.txt`，跑可离线单测（与 workflow 列表一致：tool / rate_limit / job_queue / conversation / settings 校验等） |
 
 本地等价命令：
 
 ```bash
-cd frontend && npm ci && npm run type-check
+cd frontend && npm ci && npm run type-check && npm test && npm run build-only
 
 cd backend
+source .venv/bin/activate
 # 需具备 Settings 所需环境变量（或已有 .env）
-python -m unittest tests.test_tool_calling tests.test_search_scope tests.test_login_rate_limit tests.test_chat_rate_limit tests.test_job_queue -v
+# 用例列表与 .github/workflows/backend-ci.yml 中 Unit tests 保持一致
+python -m unittest \
+  tests.test_tool_calling \
+  tests.test_search_scope \
+  tests.test_login_rate_limit \
+  tests.test_chat_rate_limit \
+  tests.test_job_queue \
+  -v
 ```
