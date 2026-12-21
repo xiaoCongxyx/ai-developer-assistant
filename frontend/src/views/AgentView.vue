@@ -136,7 +136,7 @@ async function runDemoWorkflow() {
 
       const started = performance.now()
       try {
-        const result = await executeTool(step.toolName, args, signal)
+        const result = await executeTool(step.toolName, args, { signal })
         previousContent = result.content
         pushTrace(
           step.toolName,
@@ -243,7 +243,7 @@ async function runCodeAgent() {
 
   const started = performance.now()
   try {
-    const response = await executeTool(toolName, args, signal)
+    const response = await executeTool(toolName, args, { signal })
     codeAgentResult.value = response.content
     pushTrace(
       toolName,
@@ -350,7 +350,7 @@ async function handleTry(tool: ToolSummary) {
   runErrors.value[tool.name] = ''
   const started = performance.now()
   try {
-    const response = await executeTool(tool.name, built, signal)
+    const response = await executeTool(tool.name, built, { signal })
     runResults.value[tool.name] = response.content
     // 检索会带 references；其他工具通常是 null，按空列表展示。
     runReferences.value[tool.name] = response.references ?? []

@@ -43,13 +43,19 @@ interface ToolExecuteResponse {
   references: ToolReference[] | null;
 }
 
+/** 工具执行可选配置：取消由页面 AbortController 持有 */
+export type ExecuteToolOptions = {
+  signal?: AbortSignal
+}
+
 // 试跑一个已注册工具。
-// signal：可选，页面用 AbortController 取消进行中的工具请求（与 Chat 流式停止同一套思路）。
+// options.signal：可选，与 Chat / 上传同一套 Abort 思路。
 export async function executeTool(
   name: string,
   arguments_: Record<string, unknown> = {},
-  signal?: AbortSignal,
+  options?: ExecuteToolOptions,
 ) {
+  const { signal } = options ?? {}
   // 解释代码要等模型，单独加长超时；列表等短请求仍用全局 10 秒。
   return request.post<ToolExecuteResponse, ToolExecuteResponse>(
     "/tools/execute",
