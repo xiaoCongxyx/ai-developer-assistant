@@ -32,12 +32,9 @@ onMounted(() => {
   void publicSettingsStore.loadOnce()
 })
 
-// 终止请求
-let abortController: AbortController | null = null
-
 // 停止生成handle
 const stopGenerating = () => {
-  abortController?.abort()
+  chatStore.stopStreaming()
 }
 
 // 抽离AI接口调用逻辑  负责公共的 AI 生成流程。
@@ -51,7 +48,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
       chatStore.addLoadingMessage(loadingIndex)
     }
 
-    abortController = new AbortController()
+    const abortController = chatStore.beginStreamAbort()
 
     // 当前消息已经加入 Pinia，因此需要排除最后一条消息。
     // 最后一条就是用户刚刚发送的问题。
@@ -173,7 +170,7 @@ const generateAIResponse = async (content: string, loadingIndex?: number) => {
     }
   } finally {
     chatStore.setLoading(false)
-    abortController = null
+    chatStore.clearStreamAbort()
   }
 }
 

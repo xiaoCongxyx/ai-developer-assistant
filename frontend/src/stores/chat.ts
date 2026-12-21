@@ -26,6 +26,23 @@ export const useChatStore = defineStore('chat', () => {
   // 当前正在流式生成的消息 ID
   const streamingMessageId = ref<string | null>(null)
 
+  /** 当前流式请求的取消控制器；logout / 停止生成时 abort */
+  let streamAbortController: AbortController | null = null
+
+  const beginStreamAbort = () => {
+    streamAbortController?.abort()
+    streamAbortController = new AbortController()
+    return streamAbortController
+  }
+
+  const stopStreaming = () => {
+    streamAbortController?.abort()
+  }
+
+  const clearStreamAbort = () => {
+    streamAbortController = null
+  }
+
   // 所有会话
   const conversations = ref<Conversation[]>([])
 
@@ -400,6 +417,8 @@ export const useChatStore = defineStore('chat', () => {
    * 面试点：localStorage 是缓存；不清的话换账号同浏览器会串会话，且 watch 会把旧内存再写回盘。
    */
   const resetLocalSession = () => {
+    streamAbortController?.abort()
+    streamAbortController = null
     loading.value = false
     streamingMessageId.value = null
     conversations.value = []
@@ -413,6 +432,9 @@ export const useChatStore = defineStore('chat', () => {
     currentConversation,
     currentConversationId,
     streamingMessageId,
+    beginStreamAbort,
+    stopStreaming,
+    clearStreamAbort,
     initConversation,
     createConversation,
     ensureServerConversation,
