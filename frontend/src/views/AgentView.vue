@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus'
 import { executeTool, getTools, type ToolReference, type ToolSummary } from '@/api/tools'
@@ -406,6 +406,20 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+})
+
+onUnmounted(() => {
+  // 离开页面：打断进行中的工具请求，避免卸载后回调再改状态
+  workflowAbortController?.abort()
+  workflowAbortController = null
+  codeAgentAbortController?.abort()
+  codeAgentAbortController = null
+  tryAbortController?.abort()
+  tryAbortController = null
+  // 强制清 busy，防止 finally 竞态导致再次进入页面仍互斥
+  workflowRunning.value = false
+  codeAgentRunning.value = false
+  runningName.value = ''
 })
 </script>
 
