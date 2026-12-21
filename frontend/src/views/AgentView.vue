@@ -99,7 +99,7 @@ const DEMO_WORKFLOW_STEPS: WorkflowStep[] = [
 ]
 
 async function runDemoWorkflow() {
-  if (workflowRunning.value) return
+  if (agentBusy.value) return
   workflowRunning.value = true
   workflowAbortController = new AbortController()
   const signal = workflowAbortController.signal
@@ -200,6 +200,11 @@ let codeAgentAbortController: AbortController | null = null
 const codeAgentResult = ref('')
 const codeAgentError = ref('')
 
+/** 任一长任务进行中：互斥，避免并行 executeTool 把轨迹和取消状态搅乱 */
+const agentBusy = computed(
+  () => workflowRunning.value || codeAgentRunning.value || !!runningName.value,
+)
+
 function stopCodeAgent() {
   codeAgentAbortController?.abort()
 }
@@ -222,6 +227,8 @@ async function runCodeAgent() {
       codeAgentMode.value === 'explain_code' ? '请粘贴要解释的代码' : '请填写生成需求'
     return
   }
+
+  if (agentBusy.value) return
 
   codeAgentRunning.value = true
   codeAgentAbortController = new AbortController()
@@ -335,6 +342,8 @@ async function handleTry(tool: ToolSummary) {
     return
   }
 
+  if (agentBusy.value) return
+
   runningName.value = tool.name
   tryAbortController = new AbortController()
   const signal = tryAbortController.signal
@@ -414,7 +423,7 @@ onMounted(async () => {
           filterable
           placeholder="工作流知识库（可选）"
           style="width: 220px"
-          :disabled="workflowRunning || loading || !!loadError"
+          :disabled="agentBusy || loading || !!loadError"
         >
           <el-option
             v-for="item in knowledgeBases"
@@ -427,7 +436,7 @@ onMounted(async () => {
           type="primary"
           plain
           :loading="workflowRunning"
-          :disabled="loading || !!loadError || tools.length === 0"
+          :disabled="loading || !!loadError || tools.length === 0 || (agentBusy && !workflowRunning)"
           @click="runDemoWorkflow"
         >
           运行示例工作流
@@ -464,7 +473,7 @@ onMounted(async () => {
       </div>
 
       <div class="code-agent__controls">
-        <el-radio-group v-model="codeAgentMode" :disabled="codeAgentRunning">
+        <el-radio-group v-model="codeAgentMode" :disabled="agentBusy">
           <el-radio-button label="explain_code">解释代码</el-radio-button>
           <el-radio-button label="generate_code">生成代码</el-radio-button>
         </el-radio-group>
@@ -472,11 +481,12 @@ onMounted(async () => {
           v-model="codeAgentLanguage"
           style="width: 140px"
           placeholder="language"
-          :disabled="codeAgentRunning"
+          :disabled="agentBusy"
         />
         <el-button
           type="primary"
           :loading="codeAgentRunning"
+          :disabled="agentBusy && !codeAgentRunning"
           @click="runCodeAgent"
         >
           运行
@@ -499,7 +509,7 @@ onMounted(async () => {
             ? '粘贴要解释的代码'
             : '用自然语言描述要生成的代码'
         "
-        :disabled="codeAgentRunning"
+        :disabled="agentBusy"
       />
 
       <el-alert
@@ -616,6 +626,7 @@ onMounted(async () => {
           <el-button
             type="primary"
             :loading="runningName === tool.name"
+            :disabled="agentBusy && runningName !== tool.name"
             @click="handleTry(tool)"
           >
             {{ runningName === tool.name ? '试跑中' : '试跑' }}
