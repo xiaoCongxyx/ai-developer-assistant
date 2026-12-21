@@ -7,6 +7,8 @@ import { NO_KB_REFERENCES_WARNING } from '@/constants/chat'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 import { isRequestAborted } from '@/utils/abort'
 import { formatAxiosApiError } from '@/utils/apiError'
+import { storage } from '@/utils/storage'
+import { STORAGE_KEYS } from '@/utils/storage/keys'
 import md from '@/utils/markdown'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
@@ -44,8 +46,15 @@ const runTrace = ref<TraceStep[]>([])
 const workflowRunning = ref(false)
 /** 示例工作流进行中的取消控制器；点「停止」时 abort，打断当前工具请求。 */
 let workflowAbortController: AbortController | null = null
-// 示例工作流的可选范围；空字符串表示不限制知识库。
-const workflowKnowledgeBaseId = ref('')
+// 示例工作流的可选范围；空字符串表示不限制知识库。刷新后从 localStorage 恢复。
+const savedWorkflowKbId = storage.get<string>(STORAGE_KEYS.AGENT_WORKFLOW_KNOWLEDGE_BASE_ID)
+const workflowKnowledgeBaseId = ref(
+  typeof savedWorkflowKbId === 'string' ? savedWorkflowKbId : '',
+)
+
+watch(workflowKnowledgeBaseId, (id) => {
+  storage.set(STORAGE_KEYS.AGENT_WORKFLOW_KNOWLEDGE_BASE_ID, id)
+})
 
 function pushTrace(
   toolName: string,
@@ -399,6 +408,13 @@ onMounted(async () => {
     tools.value = response.tools
     for (const tool of tools.value) {
       if (tool.tryable) ensureDraft(tool)
+    }
+    // 持久化的工作流库 ID 可能已删：校验后清掉，避免脏选择
+    if (workflowKnowledgeBaseId.value) {
+      const stillExists = knowledgeBases.value.some(
+        (item) => String(item.id) === workflowKnowledgeBaseId.value,
+      )
+      if (!stillExists) workflowKnowledgeBaseId.value = ''
     }
   } catch (error) {
     console.error('加载工具列表失败', error)
