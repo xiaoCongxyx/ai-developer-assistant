@@ -3,11 +3,13 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { register as registerApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { useChatStore } from '@/stores/chat'
 import { formatAxiosApiError } from '@/utils/apiError'
 import { resolveSafeRedirect } from '@/utils/safeRedirect'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const chatStore = useChatStore()
 
 const form = reactive({
   username: '',
@@ -46,6 +48,9 @@ async function handleSubmit() {
       errorMessage.value = '注册成功但登录状态未建立，请前往登录'
       return
     }
+
+    // 与 LoginView 一致：登出清过本地会话后需重新 init
+    await chatStore.initConversation()
 
     await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
   } catch (error) {
