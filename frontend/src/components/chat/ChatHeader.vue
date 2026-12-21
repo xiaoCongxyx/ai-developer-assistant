@@ -30,6 +30,7 @@ onMounted(() => {
           clearable
           placeholder="全部知识库"
           style="width: 220px"
+          :disabled="chatStore.loading"
         >
           <el-option
             v-for="item in knowledgeBaseStore.knowledgeBases"
@@ -39,7 +40,14 @@ onMounted(() => {
           />
         </el-select>
 
-        <el-button type="primary" :icon="Plus" @click="handleNewChat"> 新建对话 </el-button>
+        <el-button
+          type="primary"
+          :icon="Plus"
+          :disabled="chatStore.loading"
+          @click="handleNewChat"
+        >
+          新建对话
+        </el-button>
       </div>
     </div>
   </template>
