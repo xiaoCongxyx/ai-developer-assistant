@@ -8,7 +8,8 @@ import {
   deleteDocument as deleteDocumentApi,
   uploadDocument as uploadDocumentApi,
   retryDocument as retryDocumentApi,
-  batchDeleteDocuments as batchDeleteDocumentsApi
+  batchDeleteDocuments as batchDeleteDocumentsApi,
+  type UploadDocumentOptions,
 } from '@/api/document'
 
 export const useDocumentStore = defineStore('document', () => {
@@ -109,24 +110,17 @@ export const useDocumentStore = defineStore('document', () => {
    * 成功后插入列表顶部，即时展示
    * @param knowledgeBaseId 知识库 ID
    * @param file 待上传文件
-   * @param signal 可选：取消上传（透传给 API；用户取消时 axios 抛 ERR_CANCELED）
-   * @param onProgress 可选：HTTP 发送进度 0~100（透传；不含后端索引）
+   * @param options 可选：signal / onProgress（透传给 API）
    */
   const uploadDocument = async (
     knowledgeBaseId: number,
     file: File,
-    signal?: AbortSignal,
-    onProgress?: (percent: number) => void,
+    options?: UploadDocumentOptions,
   ): Promise<Document> => {
     if (!isValidId(knowledgeBaseId)) {
       throw new Error('知识库 ID 无效')
     }
-    const document = await uploadDocumentApi(
-      knowledgeBaseId,
-      file,
-      signal,
-      onProgress,
-    )
+    const document = await uploadDocumentApi(knowledgeBaseId, file, options)
 
     documents.value.unshift(document)
 

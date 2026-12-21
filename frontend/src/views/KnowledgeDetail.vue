@@ -129,14 +129,12 @@ const handleSubmit = async (file: File) => {
   const signal = uploadAbortController.signal
   try {
     // 上传成功后 Store 已本地追加，无需重复拉取
-    await documentStore.uploadDocument(
-      knowledgeBaseId.value,
-      file,
+    await documentStore.uploadDocument(knowledgeBaseId.value, file, {
       signal,
-      (percent) => {
+      onProgress: (percent) => {
         uploadPercent.value = percent
       },
-    )
+    })
 
     ElMessage.success('文档上传成功，正在处理索引...')
     uploadDialogVisible.value = false

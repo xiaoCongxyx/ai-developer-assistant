@@ -36,19 +36,24 @@ export const batchDeleteDocuments = async (knowledgeBaseId: number, documentIds:
   )
 }
 
+/** 上传可选配置：取消与进度都由调用方持有生命周期 */
+export type UploadDocumentOptions = {
+  signal?: AbortSignal
+  onProgress?: (percent: number) => void
+}
+
 /**
  * 上传文档
  * @param knowledgeBaseId 知识库 ID
  * @param file 待上传文件对象
- * @param signal 可选：AbortSignal，页面可取消进行中的上传（axios → ERR_CANCELED）
- * @param onProgress 可选：上传发送进度 0~100（仅 HTTP 上传阶段，不含后端索引）
+ * @param options 可选：signal / onProgress（仅 HTTP 上传阶段）
  */
 export const uploadDocument = async (
   knowledgeBaseId: number,
   file: File,
-  signal?: AbortSignal,
-  onProgress?: (percent: number) => void,
+  options?: UploadDocumentOptions,
 ) => {
+  const { signal, onProgress } = options ?? {}
   const formData = new FormData()
   // 文件上传必须使用 multipart/form-data。
   formData.append('file', file)
