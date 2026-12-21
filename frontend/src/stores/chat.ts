@@ -10,7 +10,7 @@ import { createMessage } from "@/utils/chat";
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
 
-import { saveChatStorage, loadChatStorage } from "@/services/chatStorage";
+import { saveChatStorage, loadChatStorage, clearChatStorage } from "@/services/chatStorage";
 
 
 
@@ -395,6 +395,18 @@ export const useChatStore = defineStore('chat', () => {
   }
 
 
+  /**
+   * 退出登录 / 会话失效：清本地缓存与内存。
+   * 面试点：localStorage 是缓存；不清的话换账号同浏览器会串会话，且 watch 会把旧内存再写回盘。
+   */
+  const resetLocalSession = () => {
+    loading.value = false
+    streamingMessageId.value = null
+    conversations.value = []
+    currentConversationId.value = ''
+    clearChatStorage()
+  }
+
   return {
     loading,
     conversations,
@@ -416,7 +428,8 @@ export const useChatStore = defineStore('chat', () => {
     addLoadingMessage,
     replaceLoadingMessage,
     appendStreamingMessage,
-    finishStreamingMessage
+    finishStreamingMessage,
+    resetLocalSession,
   }
 
 })

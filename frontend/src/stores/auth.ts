@@ -25,6 +25,10 @@ export const useAuthStore = defineStore('auth', () => {
     void import('@/stores/knowledgeBase').then(({ useKnowledgeBaseStore }) => {
       useKnowledgeBaseStore().selectedKnowledgeBaseId = null
     })
+    // 同步清本地会话缓存与内存，避免串用户；再登录后由 Login 触发 initConversation
+    void import('@/stores/chat').then(({ useChatStore }) => {
+      useChatStore().resetLocalSession()
+    })
   }
 
   async function login(payload: LoginPayload) {
@@ -39,8 +43,10 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = await getMe()
       return user.value
     } catch (error) {
-      // 半截登录不要留下裸 token。
-      resetSession()
+      // 半截登录只撤 token，不调完整 resetSession：输错密码不应清掉本地会话缓存
+      clearAccessToken()
+      token.value = null
+      user.value = null
       console.error('登录失败', error)
       throw error
     }

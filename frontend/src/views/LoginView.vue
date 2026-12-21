@@ -2,11 +2,13 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useChatStore } from '@/stores/chat'
 import { formatAxiosApiError } from '@/utils/apiError'
 import { resolveSafeRedirect } from '@/utils/safeRedirect'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const chatStore = useChatStore()
 
 const form = reactive({
   username: '',
@@ -33,6 +35,9 @@ async function handleSubmit() {
       errorMessage.value = '登录状态未建立，请重试'
       return
     }
+
+    // App 只在首屏 init 一次；登出清过本地会话后，需在此重新拉后端/建本地会话
+    await chatStore.initConversation()
 
     // replace 避免登录页留在历史栈里；目标由守卫与 safeRedirect 共同约束。
     await router.replace(resolveSafeRedirect(router.currentRoute.value.query.redirect))
