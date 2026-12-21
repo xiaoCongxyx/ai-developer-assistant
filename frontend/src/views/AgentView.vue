@@ -598,6 +598,7 @@ onMounted(async () => {
                 type="textarea"
                 :rows="6"
                 :placeholder="schema.description"
+                :disabled="agentBusy"
               />
               <el-select
                 v-else-if="isKnowledgeBaseIdParam(paramName)"
@@ -605,6 +606,7 @@ onMounted(async () => {
                 clearable
                 filterable
                 placeholder="不选则不限制知识库"
+                :disabled="agentBusy"
               >
                 <el-option
                   v-for="item in knowledgeBases"
@@ -617,6 +619,7 @@ onMounted(async () => {
                 v-else
                 v-model="draftArgs[tool.name]![paramName]"
                 :placeholder="schema.description"
+                :disabled="agentBusy"
               />
             </label>
           </div>
