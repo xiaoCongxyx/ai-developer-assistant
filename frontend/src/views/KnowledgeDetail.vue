@@ -20,6 +20,8 @@ const uploading = ref(false)
 const uploadPercent = ref(0)
 /** 上传进行中的取消控制器；弹窗「停止上传」时 abort。 */
 let uploadAbortController: AbortController | null = null
+/** 页面正在卸载：abort 仍要发，但不弹「已取消上传」 */
+let uploadLeaving = false
 const initializing = ref(false) // 页面初始化加载状态
 
 const stopUpload = () => {
@@ -146,8 +148,10 @@ const handleSubmit = async (file: File) => {
     startPolling()
   } catch (err) {
     if (isRequestAborted(err)) {
-      // 用户主动停止：不弹失败 Toast
-      ElMessage.info('已取消上传')
+      // 点「停止」才提示；离开页面时组件已卸，不必弹
+      if (!uploadLeaving) {
+        ElMessage.info('已取消上传')
+      }
       return
     }
     console.error('[上传文档失败]', err)
@@ -285,6 +289,7 @@ onMounted(() => {
 
 // 离开页面：停轮询，并打断进行中的上传，避免卸载后回调再改状态
 onUnmounted(() => {
+  uploadLeaving = true
   stopPolling()
   uploadAbortController?.abort()
   uploadAbortController = null
