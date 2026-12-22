@@ -283,9 +283,11 @@ onMounted(() => {
   initialize()
 })
 
-// 🏢 企业实践：组件卸载时必须清理定时器
+// 离开页面：停轮询，并打断进行中的上传，避免卸载后回调再改状态
 onUnmounted(() => {
   stopPolling()
+  uploadAbortController?.abort()
+  uploadAbortController = null
 })
 </script>
 
