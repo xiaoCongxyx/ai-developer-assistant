@@ -48,20 +48,14 @@ const workflowRunning = ref(false)
 let workflowAbortController: AbortController | null = null
 // 示例工作流的可选范围；空字符串表示不限制知识库。刷新后从 localStorage 恢复。
 const savedWorkflowKbId = storage.get<string>(STORAGE_KEYS.AGENT_WORKFLOW_KNOWLEDGE_BASE_ID)
-const workflowKnowledgeBaseId = ref(
-  typeof savedWorkflowKbId === 'string' ? savedWorkflowKbId : '',
-)
+const workflowKnowledgeBaseId = ref(typeof savedWorkflowKbId === 'string' ? savedWorkflowKbId : '')
 
 watch(workflowKnowledgeBaseId, (id) => {
   storage.set(STORAGE_KEYS.AGENT_WORKFLOW_KNOWLEDGE_BASE_ID, id)
 })
 
-function pushTrace(
-  toolName: string,
-  ok: boolean,
-  summary: string,
-  durationMs?: number,
-) {
+// 推入试跑轨迹
+function pushTrace(toolName: string, ok: boolean, summary: string, durationMs?: number) {
   traceSeq += 1
   runTrace.value = [
     {
@@ -76,10 +70,12 @@ function pushTrace(
   ]
 }
 
+// 停止示例工作流
 function stopDemoWorkflow() {
   workflowAbortController?.abort()
 }
 
+// 停止试跑
 function stopTry() {
   tryAbortController?.abort()
 }
@@ -107,6 +103,7 @@ const DEMO_WORKFLOW_STEPS: WorkflowStep[] = [
   { toolName: 'truncate_content', pipeFromPrevious: 'content' },
 ]
 
+// 运行示例工作流
 async function runDemoWorkflow() {
   if (agentBusy.value) return
   workflowRunning.value = true
@@ -135,10 +132,7 @@ async function runDemoWorkflow() {
       } else {
         args = { ...(step.args ?? {}) }
         // 编排入口注入范围：只给 list_documents 这类需要库 ID 的第一步
-        if (
-          step.toolName === 'list_documents' &&
-          workflowKnowledgeBaseId.value.trim()
-        ) {
+        if (step.toolName === 'list_documents' && workflowKnowledgeBaseId.value.trim()) {
           args.knowledge_base_id = Number(workflowKnowledgeBaseId.value)
         }
       }
@@ -157,25 +151,12 @@ async function runDemoWorkflow() {
         if (isRequestAborted(error)) {
           workflowAborted = true
           workflowOk = false
-          pushTrace(
-            step.toolName,
-            false,
-            '用户取消',
-            Math.round(performance.now() - started),
-          )
+          pushTrace(step.toolName, false, '用户取消', Math.round(performance.now() - started))
           return
         }
         console.error(`示例工作流第 ${stepNo} 步失败`, error)
-        const detail = apiErrorDetail(
-          error,
-          `第 ${stepNo} 步失败：${step.toolName}`,
-        )
-        pushTrace(
-          step.toolName,
-          false,
-          detail,
-          Math.round(performance.now() - started),
-        )
+        const detail = apiErrorDetail(error, `第 ${stepNo} 步失败：${step.toolName}`)
+        pushTrace(step.toolName, false, detail, Math.round(performance.now() - started))
         workflowOk = false
         return
       }
@@ -185,11 +166,7 @@ async function runDemoWorkflow() {
     pushTrace(
       'workflow',
       workflowOk,
-      workflowAborted
-        ? '示例工作流已取消'
-        : workflowOk
-          ? '示例工作流完成'
-          : '示例工作流中断',
+      workflowAborted ? '示例工作流已取消' : workflowOk ? '示例工作流完成' : '示例工作流中断',
       Math.round(performance.now() - workflowStarted),
     )
     workflowAbortController = null
@@ -200,8 +177,22 @@ async function runDemoWorkflow() {
 // Code Agent：任务型外壳，底层仍走 explain_code / generate_code。
 type CodeAgentMode = 'explain_code' | 'generate_code'
 
-const codeAgentMode = ref<CodeAgentMode>('explain_code')
-const codeAgentLanguage = ref('python')
+// 只恢复模式和语言：粘贴的代码是任务内容，不当偏好落盘。
+const savedCodeAgentMode = storage.get<string>(STORAGE_KEYS.AGENT_CODE_AGENT_MODE)
+const savedCodeAgentLanguage = storage.get<string>(STORAGE_KEYS.AGENT_CODE_AGENT_LANGUAGE)
+
+const codeAgentMode = ref<CodeAgentMode>(
+  savedCodeAgentMode === 'explain_code' || savedCodeAgentMode === 'generate_code'
+    ? savedCodeAgentMode
+    : 'explain_code',
+)
+
+const codeAgentLanguage = ref(
+  typeof savedCodeAgentLanguage === 'string' && savedCodeAgentLanguage.trim()
+    ? savedCodeAgentLanguage
+    : 'python',
+)
+
 const codeAgentInput = ref('')
 const codeAgentRunning = ref(false)
 /** Code Agent 进行中的取消控制器；与示例工作流同一套 Abort 思路。 */
@@ -214,21 +205,30 @@ const agentBusy = computed(
   () => workflowRunning.value || codeAgentRunning.value || !!runningName.value,
 )
 
+// 停止 Code Agent
 function stopCodeAgent() {
   codeAgentAbortController?.abort()
 }
 
-// 切换解释/生成时清掉旧输出，避免当成当前任务结果。
-watch(codeAgentMode, () => {
+// 切换解释/生成：落盘偏好，并清掉旧输出，避免当成当前任务结果。
+watch(codeAgentMode, (mode) => {
+  storage.set(STORAGE_KEYS.AGENT_CODE_AGENT_MODE, mode)
   codeAgentResult.value = ''
   codeAgentError.value = ''
 })
 
+// 切换语言时落盘
+watch(codeAgentLanguage, (language) => {
+  storage.set(STORAGE_KEYS.AGENT_CODE_AGENT_LANGUAGE, language)
+})
+
+// Code Agent 结果 HTML
 const codeAgentResultHtml = computed(() => {
   if (!codeAgentResult.value) return ''
   return md.render(codeAgentResult.value)
 })
 
+// 运行 Code Agent
 async function runCodeAgent() {
   const input = codeAgentInput.value.trim()
   if (!input) {
@@ -263,37 +263,29 @@ async function runCodeAgent() {
   } catch (error) {
     if (isRequestAborted(error)) {
       // 用户主动停止：记轨迹，不写 error 红条
-      pushTrace(
-        toolName,
-        false,
-        '用户取消',
-        Math.round(performance.now() - started),
-      )
+      pushTrace(toolName, false, '用户取消', Math.round(performance.now() - started))
       return
     }
     console.error('Code Agent 运行失败', error)
     codeAgentError.value = apiErrorDetail(error, '运行失败，请确认后端已启动')
-    pushTrace(
-      toolName,
-      false,
-      codeAgentError.value,
-      Math.round(performance.now() - started),
-    )
+    pushTrace(toolName, false, codeAgentError.value, Math.round(performance.now() - started))
   } finally {
     codeAgentAbortController = null
     codeAgentRunning.value = false
   }
 }
 
+// 是否长文本参数
 function isLongTextParam(paramName: string) {
   return ['code', 'content', 'requirement', 'query'].includes(paramName)
 }
 
+// 是否知识库 ID 参数
 function isKnowledgeBaseIdParam(paramName: string) {
   return paramName === 'knowledge_base_id'
 }
 
-// 构建参数
+// 构建参数对象
 function buildArguments(tool: ToolSummary): Record<string, unknown> | string {
   ensureDraft(tool)
   const draft = draftArgs.value[tool.name] ?? {}
@@ -378,12 +370,7 @@ async function handleTry(tool: ToolSummary) {
   } catch (error) {
     if (isRequestAborted(error)) {
       // 用户主动停止：记轨迹，不写该工具的 error 红条
-      pushTrace(
-        tool.name,
-        false,
-        '用户取消',
-        Math.round(performance.now() - started),
-      )
+      pushTrace(tool.name, false, '用户取消', Math.round(performance.now() - started))
       return
     }
     console.error('试跑失败', error)
@@ -401,10 +388,7 @@ onMounted(async () => {
   loadError.value = ''
   try {
     // 知识库列表失败时 store 会兜底成 []，不阻断工具列表。
-    const [response] = await Promise.all([
-      getTools(),
-      knowledgeBaseStore.fetchKnowledgeBases(),
-    ])
+    const [response] = await Promise.all([getTools(), knowledgeBaseStore.fetchKnowledgeBases()])
     tools.value = response.tools
     for (const tool of tools.value) {
       if (tool.tryable) ensureDraft(tool)
@@ -466,18 +450,14 @@ onUnmounted(() => {
           type="primary"
           plain
           :loading="workflowRunning"
-          :disabled="loading || !!loadError || tools.length === 0 || (agentBusy && !workflowRunning)"
+          :disabled="
+            loading || !!loadError || tools.length === 0 || (agentBusy && !workflowRunning)
+          "
           @click="runDemoWorkflow"
         >
           运行示例工作流
         </el-button>
-        <el-button
-          plain
-          :disabled="!workflowRunning"
-          @click="stopDemoWorkflow"
-        >
-          停止
-        </el-button>
+        <el-button plain :disabled="!workflowRunning" @click="stopDemoWorkflow"> 停止 </el-button>
       </div>
     </div>
 
@@ -485,227 +465,206 @@ onUnmounted(() => {
       <el-skeleton :rows="5" animated />
     </div>
 
-    <el-alert
-      v-else-if="loadError"
-      :title="loadError"
-      type="error"
-      show-icon
-      :closable="false"
-    />
+    <el-alert v-else-if="loadError" :title="loadError" type="error" show-icon :closable="false" />
 
     <el-empty v-else-if="tools.length === 0" description="当前没有已注册工具" />
 
     <template v-else>
-    <section class="code-agent">
-      <div class="code-agent__header">
-        <h3>Code Agent</h3>
-        <p class="muted">专用入口：底层仍调用已注册的 explain_code / generate_code。</p>
-      </div>
+      <section class="code-agent">
+        <div class="code-agent__header">
+          <h3>Code Agent</h3>
+          <p class="muted">专用入口：底层仍调用已注册的 explain_code / generate_code。</p>
+        </div>
 
-      <div class="code-agent__controls">
-        <el-radio-group v-model="codeAgentMode" :disabled="agentBusy">
-          <el-radio-button label="explain_code">解释代码</el-radio-button>
-          <el-radio-button label="generate_code">生成代码</el-radio-button>
-        </el-radio-group>
-        <el-input
-          v-model="codeAgentLanguage"
-          style="width: 140px"
-          placeholder="language"
-          :disabled="agentBusy"
-        />
-        <el-button
-          type="primary"
-          :loading="codeAgentRunning"
-          :disabled="agentBusy && !codeAgentRunning"
-          @click="runCodeAgent"
-        >
-          运行
-        </el-button>
-        <el-button
-          plain
-          :disabled="!codeAgentRunning"
-          @click="stopCodeAgent"
-        >
-          停止
-        </el-button>
-      </div>
-
-      <el-input
-        v-model="codeAgentInput"
-        type="textarea"
-        :rows="8"
-        :placeholder="
-          codeAgentMode === 'explain_code'
-            ? '粘贴要解释的代码'
-            : '用自然语言描述要生成的代码'
-        "
-        :disabled="agentBusy"
-      />
-
-      <el-alert
-        v-if="codeAgentError"
-        class="code-agent__alert"
-        :title="codeAgentError"
-        type="error"
-        show-icon
-        :closable="false"
-      />
-
-      <div
-        v-if="codeAgentResult"
-        class="code-agent__result markdown-body"
-        v-html="codeAgentResultHtml"
-      />
-    </section>
-
-    <section v-if="runTrace.length > 0" class="run-trace">
-      <div class="run-trace__header">
-        <h3>试跑轨迹</h3>
-        <el-button text type="primary" @click="runTrace = []">清空</el-button>
-      </div>
-      <ol class="run-trace__list">
-        <li v-for="step in runTrace" :key="step.id" class="run-trace__item">
-          <span class="run-trace__meta">
-            <el-tag :type="step.ok ? 'success' : 'danger'" size="small">
-              {{ step.ok ? '成功' : '失败' }}
-            </el-tag>
-            <code>{{ step.toolName === 'workflow' ? '工作流合计' : step.toolName }}</code>
-            <span class="muted">{{ step.at }}</span>
-            <span v-if="step.durationMs != null" class="muted">{{ step.durationMs }} ms</span>
-          </span>
-          <p class="run-trace__summary">{{ step.summary }}</p>
-        </li>
-      </ol>
-    </section>
-
-    <div class="tool-list">
-      <article v-for="tool in tools" :key="tool.name" class="tool-card">
-        <header class="tool-card__header">
-          <div class="tool-card__title">
-            <h3>{{ tool.name }}</h3>
-            <el-tag v-if="tool.tryable" size="small" type="success">可试跑</el-tag>
-            <el-tag v-else size="small" type="info">仅展示</el-tag>
-          </div>
-          <p class="tool-card__description">{{ tool.description }}</p>
-        </header>
-
-        <section class="tool-card__section">
-          <h4>参数契约</h4>
-          <p v-if="Object.keys(tool.parameters.properties ?? {}).length === 0" class="muted">
-            无参数
-          </p>
-          <ul v-else class="param-list">
-            <li v-for="(schema, paramName) in tool.parameters.properties" :key="paramName">
-              <code>{{ paramName }}</code>
-              <span v-if="tool.parameters.required?.includes(String(paramName))" class="required">
-                必填
-              </span>
-              <span class="muted">{{ schema.description }}</span>
-            </li>
-          </ul>
-        </section>
-
-        <section
-          v-if="tool.tryable && draftArgs[tool.name] && paramEntries(tool).length > 0"
-          class="tool-card__section"
-        >
-          <h4>试跑参数</h4>
-          <div class="try-form">
-            <label
-              v-for="[paramName, schema] in paramEntries(tool)"
-              :key="paramName"
-              class="try-field"
-            >
-              <span class="try-field__label">
-                {{ paramName }}
-                <span v-if="tool.parameters.required?.includes(paramName)" class="required">
-                  必填
-                </span>
-              </span>
-              <el-input
-                v-if="isLongTextParam(paramName)"
-                v-model="draftArgs[tool.name]![paramName]"
-                type="textarea"
-                :rows="6"
-                :placeholder="schema.description"
-                :disabled="agentBusy"
-              />
-              <el-select
-                v-else-if="isKnowledgeBaseIdParam(paramName)"
-                v-model="draftArgs[tool.name]![paramName]"
-                clearable
-                filterable
-                placeholder="不选则不限制知识库"
-                :disabled="agentBusy"
-              >
-                <el-option
-                  v-for="item in knowledgeBases"
-                  :key="item.id"
-                  :label="`${item.name}（${item.id}）`"
-                  :value="String(item.id)"
-                />
-              </el-select>
-              <el-input
-                v-else
-                v-model="draftArgs[tool.name]![paramName]"
-                :placeholder="schema.description"
-                :disabled="agentBusy"
-              />
-            </label>
-          </div>
-        </section>
-
-        <footer v-if="tool.tryable" class="tool-card__actions">
+        <div class="code-agent__controls">
+          <el-radio-group v-model="codeAgentMode" :disabled="agentBusy">
+            <el-radio-button label="explain_code">解释代码</el-radio-button>
+            <el-radio-button label="generate_code">生成代码</el-radio-button>
+          </el-radio-group>
+          <el-input
+            v-model="codeAgentLanguage"
+            style="width: 140px"
+            placeholder="language"
+            :disabled="agentBusy"
+          />
           <el-button
             type="primary"
-            :loading="runningName === tool.name"
-            :disabled="agentBusy && runningName !== tool.name"
-            @click="handleTry(tool)"
+            :loading="codeAgentRunning"
+            :disabled="agentBusy && !codeAgentRunning"
+            @click="runCodeAgent"
           >
-            {{ runningName === tool.name ? '试跑中' : '试跑' }}
+            运行
           </el-button>
-          <el-button
-            plain
-            :disabled="runningName !== tool.name"
-            @click="stopTry"
-          >
-            停止
-          </el-button>
-        </footer>
+          <el-button plain :disabled="!codeAgentRunning" @click="stopCodeAgent"> 停止 </el-button>
+        </div>
+
+        <el-input
+          v-model="codeAgentInput"
+          type="textarea"
+          :rows="8"
+          :placeholder="
+            codeAgentMode === 'explain_code' ? '粘贴要解释的代码' : '用自然语言描述要生成的代码'
+          "
+          :disabled="agentBusy"
+        />
 
         <el-alert
-          v-if="runErrors[tool.name]"
-          class="tool-card__alert"
-          :title="runErrors[tool.name]"
+          v-if="codeAgentError"
+          class="code-agent__alert"
+          :title="codeAgentError"
           type="error"
           show-icon
           :closable="false"
         />
 
-        <section v-if="runResults[tool.name]" class="tool-card__section">
-          <h4>输出</h4>
-          <pre class="result-block">{{ runResults[tool.name] }}</pre>
-        </section>
+        <div
+          v-if="codeAgentResult"
+          class="code-agent__result markdown-body"
+          v-html="codeAgentResultHtml"
+        />
+      </section>
 
-        <section
-          v-if="(runReferences[tool.name] ?? []).length > 0"
-          class="tool-card__section"
-        >
-          <h4>引用</h4>
-          <ul class="reference-list">
-            <li v-for="item in runReferences[tool.name]" :key="item.chunk_id">
-              <div class="reference-list__meta">
-                <strong>{{ item.document_name || '未命名文档' }}</strong>
-                <span v-if="item.score != null" class="muted">
-                  {{ item.score.toFixed(4) }}
+      <section v-if="runTrace.length > 0" class="run-trace">
+        <div class="run-trace__header">
+          <h3>试跑轨迹</h3>
+          <el-button text type="primary" @click="runTrace = []">清空</el-button>
+        </div>
+        <ol class="run-trace__list">
+          <li v-for="step in runTrace" :key="step.id" class="run-trace__item">
+            <span class="run-trace__meta">
+              <el-tag :type="step.ok ? 'success' : 'danger'" size="small">
+                {{ step.ok ? '成功' : '失败' }}
+              </el-tag>
+              <code>{{ step.toolName === 'workflow' ? '工作流合计' : step.toolName }}</code>
+              <span class="muted">{{ step.at }}</span>
+              <span v-if="step.durationMs != null" class="muted">{{ step.durationMs }} ms</span>
+            </span>
+            <p class="run-trace__summary">{{ step.summary }}</p>
+          </li>
+        </ol>
+      </section>
+
+      <div class="tool-list">
+        <article v-for="tool in tools" :key="tool.name" class="tool-card">
+          <header class="tool-card__header">
+            <div class="tool-card__title">
+              <h3>{{ tool.name }}</h3>
+              <el-tag v-if="tool.tryable" size="small" type="success">可试跑</el-tag>
+              <el-tag v-else size="small" type="info">仅展示</el-tag>
+            </div>
+            <p class="tool-card__description">{{ tool.description }}</p>
+          </header>
+
+          <section class="tool-card__section">
+            <h4>参数契约</h4>
+            <p v-if="Object.keys(tool.parameters.properties ?? {}).length === 0" class="muted">
+              无参数
+            </p>
+            <ul v-else class="param-list">
+              <li v-for="(schema, paramName) in tool.parameters.properties" :key="paramName">
+                <code>{{ paramName }}</code>
+                <span v-if="tool.parameters.required?.includes(String(paramName))" class="required">
+                  必填
                 </span>
-              </div>
-              <p>{{ item.content }}</p>
-            </li>
-          </ul>
-        </section>
-      </article>
-    </div>
+                <span class="muted">{{ schema.description }}</span>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            v-if="tool.tryable && draftArgs[tool.name] && paramEntries(tool).length > 0"
+            class="tool-card__section"
+          >
+            <h4>试跑参数</h4>
+            <div class="try-form">
+              <label
+                v-for="[paramName, schema] in paramEntries(tool)"
+                :key="paramName"
+                class="try-field"
+              >
+                <span class="try-field__label">
+                  {{ paramName }}
+                  <span v-if="tool.parameters.required?.includes(paramName)" class="required">
+                    必填
+                  </span>
+                </span>
+                <el-input
+                  v-if="isLongTextParam(paramName)"
+                  v-model="draftArgs[tool.name]![paramName]"
+                  type="textarea"
+                  :rows="6"
+                  :placeholder="schema.description"
+                  :disabled="agentBusy"
+                />
+                <el-select
+                  v-else-if="isKnowledgeBaseIdParam(paramName)"
+                  v-model="draftArgs[tool.name]![paramName]"
+                  clearable
+                  filterable
+                  placeholder="不选则不限制知识库"
+                  :disabled="agentBusy"
+                >
+                  <el-option
+                    v-for="item in knowledgeBases"
+                    :key="item.id"
+                    :label="`${item.name}（${item.id}）`"
+                    :value="String(item.id)"
+                  />
+                </el-select>
+                <el-input
+                  v-else
+                  v-model="draftArgs[tool.name]![paramName]"
+                  :placeholder="schema.description"
+                  :disabled="agentBusy"
+                />
+              </label>
+            </div>
+          </section>
+
+          <footer v-if="tool.tryable" class="tool-card__actions">
+            <el-button
+              type="primary"
+              :loading="runningName === tool.name"
+              :disabled="agentBusy && runningName !== tool.name"
+              @click="handleTry(tool)"
+            >
+              {{ runningName === tool.name ? '试跑中' : '试跑' }}
+            </el-button>
+            <el-button plain :disabled="runningName !== tool.name" @click="stopTry">
+              停止
+            </el-button>
+          </footer>
+
+          <el-alert
+            v-if="runErrors[tool.name]"
+            class="tool-card__alert"
+            :title="runErrors[tool.name]"
+            type="error"
+            show-icon
+            :closable="false"
+          />
+
+          <section v-if="runResults[tool.name]" class="tool-card__section">
+            <h4>输出</h4>
+            <pre class="result-block">{{ runResults[tool.name] }}</pre>
+          </section>
+
+          <section v-if="(runReferences[tool.name] ?? []).length > 0" class="tool-card__section">
+            <h4>引用</h4>
+            <ul class="reference-list">
+              <li v-for="item in runReferences[tool.name]" :key="item.chunk_id">
+                <div class="reference-list__meta">
+                  <strong>{{ item.document_name || '未命名文档' }}</strong>
+                  <span v-if="item.score != null" class="muted">
+                    {{ item.score.toFixed(4) }}
+                  </span>
+                </div>
+                <p>{{ item.content }}</p>
+              </li>
+            </ul>
+          </section>
+        </article>
+      </div>
     </template>
   </div>
 </template>
