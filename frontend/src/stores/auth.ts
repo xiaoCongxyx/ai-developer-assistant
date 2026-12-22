@@ -26,6 +26,9 @@ export const useAuthStore = defineStore('auth', () => {
     // Agent 工作流知识库偏好在页面 ref，不经 Pinia；logout 只清盘即可
     // （Header 会跳 /login，AgentView 卸载，内存值一并丢掉）
     storage.remove(STORAGE_KEYS.AGENT_WORKFLOW_KNOWLEDGE_BASE_ID)
+    // Code Agent 模式/语言也是页面偏好；代码正文从未落盘，这里只需清模式和语言
+    storage.remove(STORAGE_KEYS.AGENT_CODE_AGENT_MODE)
+    storage.remove(STORAGE_KEYS.AGENT_CODE_AGENT_LANGUAGE)
     // 退出/会话失效后清检索范围偏好，避免下一账号继承上一账号选中的知识库
     void import('@/stores/knowledgeBase').then(({ useKnowledgeBaseStore }) => {
       useKnowledgeBaseStore().selectedKnowledgeBaseId = null
