@@ -3,6 +3,7 @@ import type { Message } from '@/types/chat'
 import { useChatStore } from '@/stores/chat'
 import md from '@/utils/markdown'
 import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 
 const msgProps = defineProps<{
   message: Message
@@ -28,12 +29,14 @@ const toggleDoc = (docName: string) => {
   expandedDoc.value = expandedDoc.value === docName ? null : docName
 }
 
-// 复制消息
+// 复制消息：成功/失败都给页面反馈，避免用户不知道有没有复制上
 const copyMessage = async () => {
   try {
     await navigator.clipboard.writeText(msgProps.message.content)
+    ElMessage.success('已复制到剪贴板')
   } catch (error) {
     console.error('复制失败', error)
+    ElMessage.error('复制失败，请检查浏览器剪贴板权限')
   }
 }
 
