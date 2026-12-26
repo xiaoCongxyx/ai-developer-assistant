@@ -1,13 +1,39 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useChatStore } from '@/stores/chat'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 import { Plus } from '@element-plus/icons-vue'
+
 const chatStore = useChatStore()
 const knowledgeBaseStore = useKnowledgeBaseStore()
+
 const handleNewChat = () => {
   void chatStore.createConversation()
 }
+
+async function handleRename() {
+  if (chatStore.loading) return
+  const current = chatStore.currentConversation
+  if (!current) return
+
+  try {
+    const { value } = await ElMessageBox.prompt('请输入新的会话标题', '重命名', {
+      inputValue: current.title,
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputPattern: /\S/,
+      inputErrorMessage: '标题不能为空',
+    })
+    const title = value.trim()
+    if (!title || title === current.title) return
+    await chatStore.updateConversationTitle(title)
+    ElMessage.success('标题已更新')
+  } catch {
+    // 用户取消：不弹错误
+  }
+}
+
 onMounted(() => {
   knowledgeBaseStore.fetchKnowledgeBases()
 })
@@ -15,7 +41,12 @@ onMounted(() => {
 
 <template>
   <div class="chat-header">
-    <h2 class="title">
+    <h2
+      class="title"
+      :class="{ 'is-disabled': chatStore.loading }"
+      :title="chatStore.loading ? '生成中不可改名' : '点击重命名'"
+      @click="handleRename"
+    >
       {{ chatStore.currentConversation?.title || 'AI Chat' }}
     </h2>
 
@@ -68,6 +99,11 @@ onMounted(() => {
   font-weight: 600;
   color: var(--el-text-color-primary);
   letter-spacing: 0.3px;
+  cursor: pointer;
+}
+.title.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 .header-actions {
   display: flex;
