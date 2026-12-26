@@ -2,6 +2,7 @@
 import { useChatStore } from '@/stores/chat'
 import ConversationItem from './ConversationItem.vue'
 import { Plus } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const chatStore = useChatStore()
 
@@ -18,6 +19,32 @@ const handleSelect = (id: string) => {
 const handleDelete = (id: string) => {
   if (chatStore.loading) return
   void chatStore.deleteConversation(id)
+}
+
+const handleRename = async (id: string) => {
+  if (chatStore.loading) return
+  const conversation = chatStore.conversations.find((item) => item.id === id)
+  if (!conversation) return
+
+  try {
+    const { value } = await ElMessageBox.prompt('请输入新的会话标题', '重命名', {
+      inputValue: conversation.title,
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputPattern: /\S/,
+      inputErrorMessage: '标题不能为空',
+    })
+    const title = value.trim()
+    if (!title || title === conversation.title) return
+    try {
+      await chatStore.updateConversationTitle(conversation.id, title)
+      ElMessage.success('标题已更新')
+    } catch {
+      ElMessage.warning('标题已保存在本地，同步到服务器失败')
+    }
+  } catch {
+    // 用户取消：不弹错误
+  }
 }
 </script>
 
@@ -47,6 +74,7 @@ const handleDelete = (id: string) => {
         :disabled="chatStore.loading"
         @select="handleSelect(item.id)"
         @delete="handleDelete"
+        @rename="handleRename"
       />
     </div>
   </div>
