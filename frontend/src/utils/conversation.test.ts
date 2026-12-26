@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CONVERSATION_TITLE_MAX_LENGTH,
+  filterConversationsByTitle,
   generateTitle,
   isDefaultConversationTitle,
   validateConversationTitle,
@@ -51,5 +52,31 @@ describe('isDefaultConversationTitle', () => {
 
   it('用户改过的标题不是默认标题', () => {
     expect(isDefaultConversationTitle('项目周报')).toBe(false)
+  })
+})
+
+describe('filterConversationsByTitle', () => {
+  const conversations = [
+    { title: 'Vue 入门' },
+    { title: 'FastAPI 鉴权' },
+    { title: 'RAG 检索' },
+  ]
+
+  it('空关键词或只有空格时返回原列表', () => {
+    expect(filterConversationsByTitle(conversations, '')).toEqual(conversations)
+    expect(filterConversationsByTitle(conversations, '   ')).toEqual(conversations)
+  })
+
+  it('忽略大小写并匹配标题片段', () => {
+    expect(filterConversationsByTitle(conversations, 'vue')).toEqual([
+      { title: 'Vue 入门' },
+    ])
+    expect(filterConversationsByTitle(conversations, '  API  ')).toEqual([
+      { title: 'FastAPI 鉴权' },
+    ])
+  })
+
+  it('没有匹配项时返回空数组', () => {
+    expect(filterConversationsByTitle(conversations, 'Redis')).toEqual([])
   })
 })
