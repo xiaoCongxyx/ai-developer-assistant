@@ -114,6 +114,14 @@ const isUser = computed(() => msgProps.message.role === 'user')
           重新生成
         </el-button>
       </div>
+
+      <!-- 用户消息：只提供复制，不重新生成 -->
+      <div
+        v-if="msgProps.message.role === 'user' && msgProps.message.content"
+        class="message-actions message-actions--user"
+      >
+        <el-button text size="small" @click="copyMessage">复制</el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -229,6 +237,12 @@ const isUser = computed(() => msgProps.message.role === 'user')
   gap: 4px;
   margin-top: 6px;
   padding-left: 8px;
+}
+
+.message-actions--user {
+  justify-content: flex-end;
+  padding-left: 0;
+  padding-right: 8px;
 }
 
 /* Markdown 内容适配 */
