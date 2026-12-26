@@ -6,6 +6,7 @@ import KnowledgeHeader from '@/components/knowledge/KnowledgeHeader.vue'
 import KnowledgeList from '@/components/knowledge/KnowledgeList.vue'
 import KnowledgeFormDialog from '@/components/knowledge/KnowledgeFormDialog.vue'
 import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
+import { filterKnowledgeBasesByName } from '@/utils/knowledgeBase'
 import type { CreateKnowledgeBaseData, UpdateKnowledgeBaseData } from '@/types/knowledgeBase'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
@@ -16,13 +17,9 @@ const keyword = ref('')
 /**
  * 按名称做本地过滤。知识库列表已经在 Pinia 里，不必为搜索再打后端。
  */
-const filteredKnowledgeBases = computed(() => {
-  const query = keyword.value.trim().toLowerCase()
-  if (!query) return knowledgeBaseStore.knowledgeBases
-  return knowledgeBaseStore.knowledgeBases.filter((item) =>
-    item.name.toLowerCase().includes(query),
-  )
-})
+const filteredKnowledgeBases = computed(() =>
+  filterKnowledgeBasesByName(knowledgeBaseStore.knowledgeBases, keyword.value),
+)
 
 // 📌 弹窗状态
 const dialogVisible = ref(false)
