@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import KnowledgeHeader from '@/components/knowledge/KnowledgeHeader.vue'
@@ -9,6 +9,20 @@ import { useKnowledgeBaseStore } from '@/stores/knowledgeBase'
 import type { CreateKnowledgeBaseData, UpdateKnowledgeBaseData } from '@/types/knowledgeBase'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
+
+/** 知识库搜索框。只影响本页展示，不改 store 里的列表 */
+const keyword = ref('')
+
+/**
+ * 按名称做本地过滤。知识库列表已经在 Pinia 里，不必为搜索再打后端。
+ */
+const filteredKnowledgeBases = computed(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return knowledgeBaseStore.knowledgeBases
+  return knowledgeBaseStore.knowledgeBases.filter((item) =>
+    item.name.toLowerCase().includes(query),
+  )
+})
 
 // 📌 弹窗状态
 const dialogVisible = ref(false)
@@ -109,8 +123,24 @@ onMounted(() => {
   <div class="knowledge-page">
     <KnowledgeHeader @create="handleCreate" />
 
+    <el-input
+      v-model="keyword"
+      class="knowledge-search"
+      clearable
+      placeholder="搜索知识库名称"
+    />
+
+    <!-- 搜索无结果时不要走 KnowledgeList 的「暂无知识库」，否则会误以为数据被删了 -->
+    <p
+      v-if="keyword.trim() && filteredKnowledgeBases.length === 0 && knowledgeBaseStore.knowledgeBases.length > 0"
+      class="empty-search"
+    >
+      没有匹配的知识库
+    </p>
+
     <KnowledgeList
-      :items="knowledgeBaseStore.knowledgeBases"
+      v-else
+      :items="filteredKnowledgeBases"
       :loading="knowledgeBaseStore.loading"
       @edit="handleEdit"
       @delete="handleDelete"
@@ -133,5 +163,16 @@ onMounted(() => {
   padding: 24px;
   box-sizing: border-box;
   overflow-y: auto;
+}
+
+.knowledge-search {
+  width: 280px;
+  margin-bottom: 16px;
+}
+
+.empty-search {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
 }
 </style>
