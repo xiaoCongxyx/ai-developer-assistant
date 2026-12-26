@@ -14,43 +14,41 @@ onMounted(() => {
 </script>
 
 <template>
-  <template>
-    <div class="chat-header">
-      <h2 class="title">
-        {{ chatStore.currentConversation?.title || 'AI Chat' }}
-      </h2>
+  <div class="chat-header">
+    <h2 class="title">
+      {{ chatStore.currentConversation?.title || 'AI Chat' }}
+    </h2>
 
-      <div class="header-actions">
-        <!--
+    <div class="header-actions">
+      <!--
         清空后 v-model 变成 null，请求就不带 knowledge_base_id。
         这表示检索全部知识库，不是关闭检索。
       -->
-        <el-select
-          v-model="knowledgeBaseStore.selectedKnowledgeBaseId"
-          clearable
-          placeholder="全部知识库"
-          style="width: 220px"
-          :disabled="chatStore.loading"
-        >
-          <el-option
-            v-for="item in knowledgeBaseStore.knowledgeBases"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id"
-          />
-        </el-select>
+      <el-select
+        v-model="knowledgeBaseStore.selectedKnowledgeBaseId"
+        clearable
+        placeholder="全部知识库"
+        style="width: 220px"
+        :disabled="chatStore.loading"
+      >
+        <el-option
+          v-for="item in knowledgeBaseStore.knowledgeBases"
+          :key="item.id"
+          :label="item.name"
+          :value="item.id"
+        />
+      </el-select>
 
-        <el-button
-          type="primary"
-          :icon="Plus"
-          :disabled="chatStore.loading"
-          @click="handleNewChat"
-        >
-          新建对话
-        </el-button>
-      </div>
+      <el-button
+        type="primary"
+        :icon="Plus"
+        :disabled="chatStore.loading"
+        @click="handleNewChat"
+      >
+        新建对话
+      </el-button>
     </div>
-  </template>
+  </div>
 </template>
 
 <style scoped>
