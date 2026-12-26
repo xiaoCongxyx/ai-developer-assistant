@@ -4,6 +4,7 @@ import {
   filterConversationsByTitle,
   generateTitle,
   isDefaultConversationTitle,
+  sortConversationsByUpdatedAtDesc,
   validateConversationTitle,
 } from './conversation'
 
@@ -78,5 +79,30 @@ describe('filterConversationsByTitle', () => {
 
   it('没有匹配项时返回空数组', () => {
     expect(filterConversationsByTitle(conversations, 'Redis')).toEqual([])
+  })
+})
+
+describe('sortConversationsByUpdatedAtDesc', () => {
+  it('更新时间新的排在前面', () => {
+    const conversations = [
+      { title: '旧会话', updatedAt: '2026-12-01T00:00:00.000Z' },
+      { title: '新会话', updatedAt: '2026-12-26T00:00:00.000Z' },
+    ]
+
+    expect(sortConversationsByUpdatedAtDesc(conversations)).toEqual([
+      { title: '新会话', updatedAt: '2026-12-26T00:00:00.000Z' },
+      { title: '旧会话', updatedAt: '2026-12-01T00:00:00.000Z' },
+    ])
+  })
+
+  it('不改传入的原数组', () => {
+    const conversations = [
+      { title: '旧会话', updatedAt: '2026-12-01T00:00:00.000Z' },
+      { title: '新会话', updatedAt: '2026-12-26T00:00:00.000Z' },
+    ]
+
+    sortConversationsByUpdatedAtDesc(conversations)
+
+    expect(conversations[0]?.title).toBe('旧会话')
   })
 })
