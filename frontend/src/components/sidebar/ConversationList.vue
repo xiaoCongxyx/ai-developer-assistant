@@ -3,6 +3,7 @@ import { useChatStore } from '@/stores/chat'
 import ConversationItem from './ConversationItem.vue'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { validateConversationTitle } from '@/utils/conversation'
 
 const chatStore = useChatStore()
 
@@ -51,12 +52,7 @@ const handleRename = async (id: string) => {
       inputValue: conversation.title,
       confirmButtonText: '保存',
       cancelButtonText: '取消',
-      inputValidator: (value: string) => {
-        const title = value.trim()
-        if (!title) return '标题不能为空'
-        if (title.length > 200) return '标题不能超过 200 字'
-        return true
-      },
+      inputValidator: validateConversationTitle,
     })
     const title = value.trim()
     if (!title || title === conversation.title) return
