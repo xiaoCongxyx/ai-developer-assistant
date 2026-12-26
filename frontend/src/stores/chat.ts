@@ -7,6 +7,7 @@ import {
   renameConversationApi,
 } from "@/api/conversation";
 import { createMessage } from "@/utils/chat";
+import { sortConversationsByUpdatedAtDesc } from "@/utils/conversation";
 import { defineStore } from "pinia";
 import { ref, computed, watch } from "vue";
 
@@ -45,6 +46,19 @@ export const useChatStore = defineStore('chat', () => {
 
   // 所有会话
   const conversations = ref<Conversation[]>([])
+
+  /**
+   * 把刚更新的会话挪到列表最前。
+   * 已经在第一位就不动，避免流式输出时反复改数组。
+   * 删除当前会话时用 conversations[0] 选下一条，所以 store 顺序要和「最近更新在前」一致。
+   */
+  const bumpConversationToFront = (conversationId: string) => {
+    const index = conversations.value.findIndex((item) => item.id === conversationId)
+    if (index <= 0) return
+    const [conversation] = conversations.value.splice(index, 1)
+    if (!conversation) return
+    conversations.value.unshift(conversation)
+  }
 
   // 当前会话
   const currentConversationId = ref('')
@@ -86,16 +100,17 @@ export const useChatStore = defineStore('chat', () => {
       return
     }
 
-    conversations.value = data.conversations
+    // 旧缓存可能还是创建顺序；恢复时对齐成最近更新在前
+    conversations.value = sortConversationsByUpdatedAtDesc(data.conversations)
 
-    const currentExists = data.conversations.some(
+    const currentExists = conversations.value.some(
       (item) => item.id === data.currentConversationId,
     )
 
     if (currentExists) {
       currentConversationId.value = data.currentConversationId
     } else {
-      const firstConversation = data.conversations[0]
+      const firstConversation = conversations.value[0]
       if (firstConversation) {
         currentConversationId.value = firstConversation.id
       }
@@ -255,6 +270,7 @@ export const useChatStore = defineStore('chat', () => {
 
     conversation.title = title
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
 
     if (!conversation.serverId) return
     try {
@@ -273,6 +289,7 @@ export const useChatStore = defineStore('chat', () => {
 
     conversation.messages.push(message)
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
   }
 
   // 插入消息
@@ -281,6 +298,7 @@ export const useChatStore = defineStore('chat', () => {
     if(!conversation) return;
     conversation.messages.splice(index, 0, message)
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
   }
 
   // 移除消息 
@@ -298,6 +316,7 @@ export const useChatStore = defineStore('chat', () => {
     }
 
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
 
   }
 
@@ -337,6 +356,7 @@ export const useChatStore = defineStore('chat', () => {
     message.content += content
 
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
 
   }
 
@@ -355,6 +375,7 @@ export const useChatStore = defineStore('chat', () => {
     message.loading = false
 
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
 
     // 表示当前没有正在生成的消息
     streamingMessageId.value = null
@@ -376,6 +397,7 @@ export const useChatStore = defineStore('chat', () => {
       )
     ]
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
   }
 
   // 设置loading状态
@@ -413,6 +435,7 @@ export const useChatStore = defineStore('chat', () => {
     message.content = content
 
     conversation.updatedAt = new Date().toISOString()
+    bumpConversationToFront(conversation.id)
 
     streamingMessageId.value = null
   }
