@@ -251,7 +251,8 @@ export const useChatStore = defineStore('chat', () => {
       // 删除最后一条会话的时候需要自动创建新对话
       const nextConversation = conversations.value[0]
       if (nextConversation) {
-        currentConversationId.value = nextConversation.id
+        // 只改 id 不会拉后端历史；和侧栏点击一样走 switchConversation
+        await switchConversation(nextConversation.id)
       } else {
         void createConversation()
       }
