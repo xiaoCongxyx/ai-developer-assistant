@@ -27,8 +27,13 @@ async function handleRename() {
     })
     const title = value.trim()
     if (!title || title === current.title) return
-    await chatStore.updateConversationTitle(title)
-    ElMessage.success('标题已更新')
+    try {
+      await chatStore.updateConversationTitle(title)
+      ElMessage.success('标题已更新')
+    } catch {
+      // 本地已改名，但 PATCH 失败
+      ElMessage.warning('标题已保存在本地，同步到服务器失败')
+    }
   } catch {
     // 用户取消：不弹错误
   }

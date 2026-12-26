@@ -257,6 +257,8 @@ export const useChatStore = defineStore('chat', () => {
       await renameConversationApi(conversation.serverId, title)
     } catch (error) {
       console.error('同步会话标题失败', error)
+      // 本地标题已改；把失败抛给页面，由 UI 提示未同步到服务器
+      throw error
     }
   }
 
