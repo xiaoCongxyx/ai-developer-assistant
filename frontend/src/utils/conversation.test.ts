@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CONVERSATION_TITLE_MAX_LENGTH,
-  filterConversationsByTitle,
+  filterConversations,
   generateTitle,
   isDefaultConversationTitle,
   sortConversationsByUpdatedAtDesc,
@@ -56,29 +56,52 @@ describe('isDefaultConversationTitle', () => {
   })
 })
 
-describe('filterConversationsByTitle', () => {
+describe('filterConversations', () => {
   const conversations = [
-    { title: 'Vue 入门' },
-    { title: 'FastAPI 鉴权' },
-    { title: 'RAG 检索' },
+    {
+      title: 'Vue 入门',
+      messages: [
+        { content: '欢迎使用 AI Developer Assistant', isWelcome: true },
+        { content: '什么是组合式 API' },
+      ],
+    },
+    {
+      title: 'FastAPI 鉴权',
+      messages: [{ content: 'JWT 怎么校验' }],
+    },
+    {
+      title: 'RAG 检索',
+      messages: [{ content: '向量库怎么用' }],
+    },
   ]
 
   it('空关键词或只有空格时返回原列表', () => {
-    expect(filterConversationsByTitle(conversations, '')).toEqual(conversations)
-    expect(filterConversationsByTitle(conversations, '   ')).toEqual(conversations)
+    expect(filterConversations(conversations, '')).toEqual(conversations)
+    expect(filterConversations(conversations, '   ')).toEqual(conversations)
   })
 
   it('忽略大小写并匹配标题片段', () => {
-    expect(filterConversationsByTitle(conversations, 'vue')).toEqual([
-      { title: 'Vue 入门' },
+    expect(filterConversations(conversations, 'vue')).toEqual([
+      conversations[0],
     ])
-    expect(filterConversationsByTitle(conversations, '  API  ')).toEqual([
-      { title: 'FastAPI 鉴权' },
+    expect(filterConversations(conversations, '  API  ')).toEqual([
+      conversations[0],
+      conversations[1],
     ])
   })
 
-  it('没有匹配项时返回空数组', () => {
-    expect(filterConversationsByTitle(conversations, 'Redis')).toEqual([])
+  it('标题没命中时仍可按消息正文匹配', () => {
+    expect(filterConversations(conversations, 'jwt')).toEqual([
+      conversations[1],
+    ])
+  })
+
+  it('欢迎语不参与正文匹配', () => {
+    expect(filterConversations(conversations, '欢迎使用')).toEqual([])
+  })
+
+  it('标题和正文都没有匹配项时返回空数组', () => {
+    expect(filterConversations(conversations, 'Redis')).toEqual([])
   })
 })
 
