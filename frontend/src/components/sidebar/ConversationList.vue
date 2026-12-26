@@ -4,7 +4,10 @@ import { useChatStore } from '@/stores/chat'
 import ConversationItem from './ConversationItem.vue'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { validateConversationTitle } from '@/utils/conversation'
+import {
+  filterConversationsByTitle,
+  validateConversationTitle,
+} from '@/utils/conversation'
 
 const chatStore = useChatStore()
 
@@ -12,16 +15,12 @@ const chatStore = useChatStore()
 const keyword = ref('')
 
 /**
- * 按标题做本地过滤。会话列表已经在 Pinia 里，标题搜索不必再请求后端。
- * keyword 变化时 computed 会自动重算，类似前端对已拿到的表格做 filter。
+ * keyword 仍留在组件里，因为它是输入框状态。
+ * 真正的匹配规则放在纯函数里，组件用 computed 把响应式数据和纯函数接起来。
  */
-const filteredConversations = computed(() => {
-  const query = keyword.value.trim().toLowerCase()
-  if (!query) return chatStore.conversations
-  return chatStore.conversations.filter((item) =>
-    item.title.toLowerCase().includes(query),
-  )
-})
+const filteredConversations = computed(() =>
+  filterConversationsByTitle(chatStore.conversations, keyword.value),
+)
 
 const createChat = () => {
   if (chatStore.loading) return

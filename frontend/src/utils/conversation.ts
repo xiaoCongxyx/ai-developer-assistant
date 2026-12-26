@@ -28,3 +28,17 @@ export const validateConversationTitle = (value: string): true | string => {
   }
   return true
 }
+
+/**
+ * 侧栏按标题过滤会话。
+ * 只返回新数组，不改传入的 conversations，避免把 store 里的原列表滤掉。
+ * 空关键词（含只有空格）返回原列表，表示「不过滤」。
+ */
+export const filterConversationsByTitle = <T extends { title: string }>(
+  conversations: T[],
+  keyword: string,
+): T[] => {
+  const query = keyword.trim().toLowerCase()
+  if (!query) return conversations
+  return conversations.filter((item) => item.title.toLowerCase().includes(query))
+}
