@@ -240,6 +240,19 @@ async function copyCodeAgentResult() {
   }
 }
 
+// 复制某个工具的试跑输出；按工具名取 runResults
+async function copyToolResult(toolName: string) {
+  const content = runResults.value[toolName]
+  if (!content) return
+  try {
+    await navigator.clipboard.writeText(content)
+    ElMessage.success('已复制到剪贴板')
+  } catch (error) {
+    console.error('复制试跑结果失败', error)
+    ElMessage.error('复制失败，请检查浏览器剪贴板权限')
+  }
+}
+
 // 运行 Code Agent
 async function runCodeAgent() {
   const input = codeAgentInput.value.trim()
@@ -663,7 +676,12 @@ onUnmounted(() => {
           />
 
           <section v-if="runResults[tool.name]" class="tool-card__section">
-            <h4>输出</h4>
+            <div class="tool-card__section-head">
+              <h4>输出</h4>
+              <el-button text type="primary" @click="copyToolResult(tool.name)">
+                复制
+              </el-button>
+            </div>
             <pre class="result-block">{{ runResults[tool.name] }}</pre>
           </section>
 
@@ -932,6 +950,17 @@ onUnmounted(() => {
 
 .tool-card__alert {
   margin-top: 12px;
+}
+
+.tool-card__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tool-card__section-head h4 {
+  margin: 0;
 }
 
 .result-block {
