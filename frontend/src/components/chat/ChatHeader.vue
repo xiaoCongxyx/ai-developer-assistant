@@ -49,7 +49,7 @@ onMounted(() => {
     <h2
       class="title"
       :class="{ 'is-disabled': chatStore.loading }"
-      :title="chatStore.loading ? '生成中不可改名' : '点击重命名'"
+      :title="chatStore.loading ? '生成中不可改名' : (chatStore.currentConversation?.title || 'AI Chat')"
       @click="handleRename"
     >
       {{ chatStore.currentConversation?.title || 'AI Chat' }}
@@ -100,6 +100,11 @@ onMounted(() => {
 
 .title {
   margin: 0;
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 17px;
   font-weight: 600;
   color: var(--el-text-color-primary);
