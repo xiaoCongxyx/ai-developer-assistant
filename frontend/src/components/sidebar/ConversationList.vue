@@ -5,7 +5,7 @@ import ConversationItem from './ConversationItem.vue'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  filterConversationsByTitle,
+  filterConversations,
   validateConversationTitle,
 } from '@/utils/conversation'
 
@@ -17,10 +17,10 @@ const keyword = ref('')
 /**
  * keyword 仍留在组件里，因为它是输入框状态。
  * 顺序由 store 维护：最近更新的会话已经在数组前面。
- * 组件只负责按标题过滤，避免两处各自排序。
+ * 组件按标题和本地消息正文过滤，避免两处各自排序。
  */
 const filteredConversations = computed(() =>
-  filterConversationsByTitle(chatStore.conversations, keyword.value),
+  filterConversations(chatStore.conversations, keyword.value),
 )
 
 const createChat = () => {
@@ -102,12 +102,12 @@ const handleRename = async (id: string) => {
     <!-- 分组标题 -->
     <div class="section-title">聊天记录</div>
 
-    <!-- 本地按标题过滤；生成中禁用，避免和会话切换抢状态 -->
+    <!-- 本地按标题或消息正文过滤；生成中禁用，避免和会话切换抢状态 -->
     <el-input
       v-model="keyword"
       class="search-input"
       clearable
-      placeholder="搜索会话标题"
+      placeholder="搜索会话标题或内容"
       :disabled="chatStore.loading"
     />
 

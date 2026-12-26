@@ -30,17 +30,30 @@ export const validateConversationTitle = (value: string): true | string => {
 }
 
 /**
- * 侧栏按标题过滤会话。
- * 只返回新数组，不改传入的 conversations，避免把 store 里的原列表滤掉。
+ * 侧栏搜索：标题或本地消息正文命中都保留。
+ * 只返回新数组，不改传入的 conversations。
  * 空关键词（含只有空格）返回原列表，表示「不过滤」。
+ * 还没从后端灌历史的会话，本地可能只有欢迎语，正文搜索会漏掉，这是这一步的边界。
+ * 欢迎语几乎每条会话都有，不参与正文匹配，避免搜「欢迎」时整表都出来。
  */
-export const filterConversationsByTitle = <T extends { title: string }>(
+export const filterConversations = <
+  T extends {
+    title: string
+    messages: { content: string; isWelcome?: boolean }[]
+  },
+>(
   conversations: T[],
   keyword: string,
 ): T[] => {
   const query = keyword.trim().toLowerCase()
   if (!query) return conversations
-  return conversations.filter((item) => item.title.toLowerCase().includes(query))
+  return conversations.filter((item) => {
+    if (item.title.toLowerCase().includes(query)) return true
+    return item.messages.some(
+      (message) =>
+        !message.isWelcome && message.content.toLowerCase().includes(query),
+    )
+  })
 }
 
 /**
