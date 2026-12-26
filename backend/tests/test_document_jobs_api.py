@@ -1,0 +1,265 @@
+"""死信重放 HTTP 接口：用依赖覆盖，不连真实 Redis/DB。"""
+
+import unittest
+from unittest.mock import MagicMock, patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_current_user, get_db, get_redis_client
+from app.api.document_jobs import router as document_jobs_router
+from app.models.user import User
+
+
+class TestDocumentJobsReplayApi(unittest.TestCase):
+    def setUp(self):
+        self.app = FastAPI()
+        self.app.include_router(document_jobs_router)
+        self.redis_client = MagicMock()
+        self.db = MagicMock()
+        fake_user = MagicMock(spec=User)
+
+        self.app.dependency_overrides[get_redis_client] = lambda: self.redis_client
+        self.app.dependency_overrides[get_current_user] = lambda: fake_user
+        self.app.dependency_overrides[get_db] = lambda: self.db
+        self.client = TestClient(self.app)
+
+    def tearDown(self):
+        self.app.dependency_overrides.clear()
+
+    @patch("app.api.document_jobs.retry_document")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_resets_status_and_enqueues(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_retry: MagicMock,
+    ):
+        self.redis_client.rpop.return_value = "11"
+        mock_get_by_id.return_value = MagicMock(id=11)
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"document_id": 11, "status": "replayed"},
+        )
+        mock_retry.assert_called_once()
+        # 入主队列一次（不再把 id 写回死信）
+        self.redis_client.lpush.assert_called_once()
+
+    def test_replay_empty_returns_404(self):
+        self.redis_client.rpop.return_value = None
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("死信", response.json()["detail"])
+
+    @patch("app.api.document_jobs.retry_document")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_by_id_removes_and_enqueues(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_retry: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=7)
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.post("/document-jobs/dead-letter/7/replay")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"document_id": 7, "status": "replayed"},
+        )
+        mock_retry.assert_called_once()
+        self.redis_client.lrem.assert_called_once()
+        self.redis_client.lpush.assert_called_once()
+
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_by_id_not_in_dead_returns_404(
+        self,
+        mock_get_by_id: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=7)
+        self.redis_client.lrem.return_value = 0
+
+        response = self.client.post("/document-jobs/dead-letter/7/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("死信中不存在", response.json()["detail"])
+
+
+    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
+    def test_replay_missing_document_returns_to_dead(
+        self,
+        _mock_get_by_id: MagicMock,
+    ):
+        self.redis_client.rpop.return_value = "99"
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("文档不存在", response.json()["detail"])
+        # 塞回死信
+        self.redis_client.lpush.assert_called_once()
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "99")
+
+    @patch(
+        "app.api.document_jobs.retry_document",
+        side_effect=ValueError("当前状态不允许重试"),
+    )
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_invalid_status_returns_to_dead(
+        self,
+        mock_get_by_id: MagicMock,
+        _mock_retry: MagicMock,
+    ):
+        self.redis_client.rpop.return_value = "11"
+        mock_get_by_id.return_value = MagicMock(id=11)
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 400)
+        self.redis_client.lpush.assert_called_once()
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
+
+    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
+    def test_remove_missing_document_from_dead(
+        self,
+        _mock_get_by_id: MagicMock,
+    ):
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.delete("/document-jobs/dead-letter/99")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"document_id": 99, "removed": 1})
+        self.redis_client.lrem.assert_called_once()
+
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_remove_existing_document_rejected(
+        self,
+        mock_get_by_id: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=11)
+
+        response = self.client.delete("/document-jobs/dead-letter/11")
+
+        self.assertEqual(response.status_code, 400)
+        self.redis_client.lrem.assert_not_called()
+
+    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
+    def test_remove_not_in_dead_returns_404(
+        self,
+        _mock_get_by_id: MagicMock,
+    ):
+        self.redis_client.lrem.return_value = 0
+
+        response = self.client.delete("/document-jobs/dead-letter/99")
+
+        self.assertEqual(response.status_code, 404)
+
+    @patch("app.api.document_jobs.list_documents_by_ids")
+    def test_purge_missing_only_removes_ghosts(
+        self,
+        mock_list_docs: MagicMock,
+    ):
+        self.redis_client.lrange.return_value = ["9", "8"]
+        found = MagicMock()
+        found.id = 9
+        mock_list_docs.return_value = [found]
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.post(
+            "/document-jobs/dead-letter/purge-missing?limit=50"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["purged_count"], 1)
+        self.assertEqual(
+            body["purged"],
+            [{"document_id": 8, "removed": 1}],
+        )
+        # 只对幽灵 id=8 调用 LREM
+        self.redis_client.lrem.assert_called_once()
+        self.assertEqual(self.redis_client.lrem.call_args.args[2], "8")
+
+    @patch("app.api.document_jobs.list_documents_by_ids")
+    def test_dead_letter_stats_with_items(
+        self,
+        mock_list_docs: MagicMock,
+    ):
+        self.redis_client.llen.return_value = 2
+        self.redis_client.lrange.return_value = ["9", "8"]
+        # 注意：MagicMock(name=...) 的 name 是 mock 自带参数，不会变成属性
+        found = MagicMock()
+        found.id = 9
+        found.knowledge_base_id = 1
+        found.name = "a.pdf"
+        found.status = "failed"
+        found.error_message = "boom"
+        mock_list_docs.return_value = [found]
+
+        response = self.client.get("/document-jobs/dead-letter")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 2)
+        self.assertEqual(body["document_ids"], [9, 8])
+        self.assertEqual(
+            body["items"],
+            [
+                {
+                    "document_id": 9,
+                    "knowledge_base_id": 1,
+                    "name": "a.pdf",
+                    "status": "failed",
+                    "error_message": "boom",
+                    "missing": False,
+                },
+                {"document_id": 8, "missing": True},
+            ],
+        )
+
+    def test_job_stats(self):
+        # llen 会被调两次（pending + dead）；用 side_effect 区分
+        self.redis_client.llen.side_effect = [3, 1]
+        self.redis_client.scan.return_value = (
+            0,
+            ["document:worker:heartbeat:test"],
+        )
+
+        response = self.client.get("/document-jobs/stats")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "pending": 3,
+                "dead": 1,
+                "worker": "ok",
+                "worker_count": 1,
+                "worker_ids": ["test"],
+            },
+        )
+
+    def test_job_stats_worker_stale(self):
+        self.redis_client.llen.side_effect = [0, 0]
+        self.redis_client.scan.return_value = (0, [])
+
+        response = self.client.get("/document-jobs/stats")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "pending": 0,
+                "dead": 0,
+                "worker": "stale",
+                "worker_count": 0,
+                "worker_ids": [],
+            },
+        )

@@ -1,0 +1,48 @@
+name: frontend-ci
+
+# 触发条件：
+# - 推送或拉取请求到 dev 或 main 分支。
+on:
+  push:
+    branches: [dev, main]
+    # 只跑前端相关变更，避免改后端也空跑 Vite
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+
+# 构建步骤：
+# - 检查代码类型。
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 与本地 npm run type-check 一致；失败则 PR 不可合并（若开了分支保护）。
+      - name: Type check
+        run: npm run type-check
+
+      # 纯函数 / 工具单测；与本地 npm test 一致
+      - name: Unit test
+        run: npm test
+
+      # 只打包、不再跑一遍 tsc：捕获 Vite 构建期错误（type-check 覆盖不到的）
+      - name: Build
+        run: npm run build-only

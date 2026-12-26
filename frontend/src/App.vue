@@ -1,11 +1,17 @@
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { useChatStore } from '@/stores/chat'
+import { useThemeStore } from '@/stores/theme'
+
+const themeStore = useThemeStore()
+themeStore.initTheme() // 读取上次主题
+
+const chatStore = useChatStore()
+// 初始化会话列表
+void chatStore.initConversation()
+</script>
 
 <template>
-  <h1>You did it!</h1>
-  <p>
-    Visit <a href="https://vuejs.org/" target="_blank" rel="noopener">vuejs.org</a> to read the
-    documentation
-  </p>
+  <router-view />
 </template>
 
 <style scoped></style>
