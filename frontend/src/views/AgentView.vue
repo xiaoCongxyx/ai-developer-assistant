@@ -228,6 +228,18 @@ const codeAgentResultHtml = computed(() => {
   return md.render(codeAgentResult.value)
 })
 
+// 复制 Code Agent 原文（Markdown/代码），不复制渲染后的 HTML
+async function copyCodeAgentResult() {
+  if (!codeAgentResult.value) return
+  try {
+    await navigator.clipboard.writeText(codeAgentResult.value)
+    ElMessage.success('已复制到剪贴板')
+  } catch (error) {
+    console.error('复制 Code Agent 结果失败', error)
+    ElMessage.error('复制失败，请检查浏览器剪贴板权限')
+  }
+}
+
 // 运行 Code Agent
 async function runCodeAgent() {
   const input = codeAgentInput.value.trim()
@@ -517,11 +529,17 @@ onUnmounted(() => {
           :closable="false"
         />
 
-        <div
-          v-if="codeAgentResult"
-          class="code-agent__result markdown-body"
-          v-html="codeAgentResultHtml"
-        />
+        <div v-if="codeAgentResult" class="code-agent__result-wrap">
+          <div class="code-agent__result-actions">
+            <el-button text type="primary" @click="copyCodeAgentResult">
+              复制结果
+            </el-button>
+          </div>
+          <div
+            class="code-agent__result markdown-body"
+            v-html="codeAgentResultHtml"
+          />
+        </div>
       </section>
 
       <section v-if="runTrace.length > 0" class="run-trace">
@@ -740,8 +758,18 @@ onUnmounted(() => {
   margin-top: 12px;
 }
 
-.code-agent__result {
+.code-agent__result-wrap {
   margin-top: 12px;
+}
+
+.code-agent__result-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
+.code-agent__result {
+  margin-top: 0;
   padding: 12px 14px;
   border-radius: 8px;
   background: var(--el-fill-color-light);
