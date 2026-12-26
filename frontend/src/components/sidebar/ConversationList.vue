@@ -16,9 +16,29 @@ const handleSelect = (id: string) => {
   void chatStore.switchConversation(id)
 }
 
-const handleDelete = (id: string) => {
+const handleDelete = async (id: string) => {
   if (chatStore.loading) return
-  void chatStore.deleteConversation(id)
+  const conversation = chatStore.conversations.find((item) => item.id === id)
+  if (!conversation) return
+
+  try {
+    await ElMessageBox.confirm(
+      `删除后无法恢复「${conversation.title}」。确定要删除吗？`,
+      '删除会话',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+    await chatStore.deleteConversation(id)
+    ElMessage.success('会话已删除')
+  } catch (error) {
+    // 用户点取消或关闭，不属于异常
+    if (error === 'cancel' || error === 'close') return
+    console.error(error)
+    ElMessage.error('删除失败，请稍后重试')
+  }
 }
 
 const handleRename = async (id: string) => {
