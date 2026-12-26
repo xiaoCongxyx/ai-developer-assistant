@@ -42,3 +42,15 @@ export const filterConversationsByTitle = <T extends { title: string }>(
   if (!query) return conversations
   return conversations.filter((item) => item.title.toLowerCase().includes(query))
 }
+
+/**
+ * 按最近更新时间倒序。返回新数组，不改传入列表。
+ * Array.sort 会改原数组；先展开再排，避免把 Pinia 里的会话顺序直接改掉。
+ */
+export const sortConversationsByUpdatedAtDesc = <T extends { updatedAt: string }>(
+  conversations: T[],
+): T[] => {
+  return [...conversations].sort(
+    (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+  )
+}

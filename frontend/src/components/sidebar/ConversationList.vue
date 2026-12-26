@@ -6,6 +6,7 @@ import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   filterConversationsByTitle,
+  sortConversationsByUpdatedAtDesc,
   validateConversationTitle,
 } from '@/utils/conversation'
 
@@ -16,10 +17,13 @@ const keyword = ref('')
 
 /**
  * keyword 仍留在组件里，因为它是输入框状态。
- * 真正的匹配规则放在纯函数里，组件用 computed 把响应式数据和纯函数接起来。
+ * 先按标题过滤，再按更新时间倒序：搜索结果里刚聊过的匹配项仍排在上面。
+ * 这里只改展示顺序，不改 store 里的原数组。
  */
 const filteredConversations = computed(() =>
-  filterConversationsByTitle(chatStore.conversations, keyword.value),
+  sortConversationsByUpdatedAtDesc(
+    filterConversationsByTitle(chatStore.conversations, keyword.value),
+  ),
 )
 
 const createChat = () => {
