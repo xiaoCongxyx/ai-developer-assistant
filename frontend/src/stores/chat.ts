@@ -243,9 +243,13 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  // 更新会话标题
-  const updateConversationTitle = async (title: string) => {
-    const conversation = currentConversation.value
+  /**
+   * 按本地会话 id 改标题。
+   * 面试点：列表里的每一项都有自己的 id，不能默认改 currentConversation；
+   * 否则以后侧栏改名会改到当前打开的那条。
+   */
+  const updateConversationTitle = async (conversationId: string, title: string) => {
+    const conversation = conversations.value.find((item) => item.id === conversationId)
 
     if (!conversation) return
 

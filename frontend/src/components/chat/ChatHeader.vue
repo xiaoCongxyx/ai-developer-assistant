@@ -28,7 +28,7 @@ async function handleRename() {
     const title = value.trim()
     if (!title || title === current.title) return
     try {
-      await chatStore.updateConversationTitle(title)
+      await chatStore.updateConversationTitle(current.id, title)
       ElMessage.success('标题已更新')
     } catch {
       // 本地已改名，但 PATCH 失败

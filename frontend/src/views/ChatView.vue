@@ -211,7 +211,9 @@ const handleSend = async (content: string) => {
     conversation.messages.length === 1
   ) {
     // 自动标题失败不打断发送：store 已 console.error；这里只吞掉抛出，避免未处理 Promise
-    void chatStore.updateConversationTitle(generateTitle(content)).catch(() => {})
+    void chatStore
+      .updateConversationTitle(conversation.id, generateTitle(content))
+      .catch(() => {})
   }
 
   // 把客户的问题push到消息列表中去
