@@ -39,7 +39,8 @@ const handleRename = (e: MouseEvent) => {
     :class="{ active, disabled }"
     @click="handleClick"
   >
-    <span class="title">{{ conversation.title }}</span>
+    <!-- 超长标题被 CSS 省略；悬停用原生 title 看全文 -->
+    <span class="title" :title="conversation.title">{{ conversation.title }}</span>
     <el-button
       text
       :icon="Edit"
