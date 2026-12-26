@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { useChatStore } from '@/stores/chat'
 import ConversationItem from './ConversationItem.vue'
 import { Plus } from '@element-plus/icons-vue'
@@ -7,8 +8,25 @@ import { validateConversationTitle } from '@/utils/conversation'
 
 const chatStore = useChatStore()
 
+/** 侧栏搜索框。只影响本组件的展示，不改 store 里的会话数组 */
+const keyword = ref('')
+
+/**
+ * 按标题做本地过滤。会话列表已经在 Pinia 里，标题搜索不必再请求后端。
+ * keyword 变化时 computed 会自动重算，类似前端对已拿到的表格做 filter。
+ */
+const filteredConversations = computed(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return chatStore.conversations
+  return chatStore.conversations.filter((item) =>
+    item.title.toLowerCase().includes(query),
+  )
+})
+
 const createChat = () => {
   if (chatStore.loading) return
+  // 新建后标题是「新对话」，若还留着搜索词，新会话可能被过滤掉，列表上看不见当前项
+  keyword.value = ''
   void chatStore.createConversation()
 }
 
@@ -84,10 +102,25 @@ const handleRename = async (id: string) => {
     <!-- 分组标题 -->
     <div class="section-title">聊天记录</div>
 
-    <!-- 会话列表 -->
+    <!-- 本地按标题过滤；生成中禁用，避免和会话切换抢状态 -->
+    <el-input
+      v-model="keyword"
+      class="search-input"
+      clearable
+      placeholder="搜索会话标题"
+      :disabled="chatStore.loading"
+    />
+
+    <!-- 会话列表：渲染过滤后的结果，store 仍保留完整数组 -->
     <div class="list-wrapper" :class="{ 'is-busy': chatStore.loading }">
+      <p
+        v-if="keyword.trim() && filteredConversations.length === 0"
+        class="empty-search"
+      >
+        没有匹配的会话
+      </p>
       <ConversationItem
-        v-for="item in chatStore.conversations"
+        v-for="item in filteredConversations"
         :key="item.id"
         :conversation="item"
         :active="item.id === chatStore.currentConversationId"
@@ -125,6 +158,16 @@ const handleRename = async (id: string) => {
   color: var(--el-text-color-secondary);
   padding: 8px 12px 4px;
   margin-top: 4px;
+}
+
+.search-input {
+  width: 100%;
+}
+
+.empty-search {
+  margin: 8px 12px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 /* 列表容器 */
