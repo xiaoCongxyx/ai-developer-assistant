@@ -6,6 +6,7 @@ import { usePromptStore } from '@/stores/prompt'
 import PromptList from '@/components/prompt/PromptList.vue'
 import PromptFormDialog from '@/components/prompt/PromptFormDialog.vue'
 import type { Prompt } from '@/types/prompt'
+import { filterPromptsByName } from '@/utils/prompt'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const promptStore = usePromptStore()
@@ -18,13 +19,9 @@ const keyword = ref('')
 /**
  * 按名称做本地过滤。Prompt 已经在 Pinia 里，不必为搜索再打后端。
  */
-const filteredPrompts = computed(() => {
-  const query = keyword.value.trim().toLowerCase()
-  if (!query) return prompts.value
-  return prompts.value.filter((item) =>
-    item.name.toLowerCase().includes(query),
-  )
-})
+const filteredPrompts = computed(() =>
+  filterPromptsByName(prompts.value, keyword.value),
+)
 
 const dialogVisible = ref(false)
 
