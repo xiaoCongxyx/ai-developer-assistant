@@ -466,6 +466,11 @@ async def retry_document_api(
             detail="只有失败或已完成的文档可以重新处理",
         )
     
+    # 入队失败时要退回这个状态，否则文档会停在 pending，用户接口又不能重试 pending
+    previous_status = document.status
+    previous_error_message = document.error_message
+    previous_processed_at = document.processed_at
+
     # 2. 重置文档状态
     try:
         document = retry_document(db=db, document=document)
@@ -474,8 +479,22 @@ async def retry_document_api(
             status_code=400,
             detail=str(error),
         ) from error
-    
-    # 3. 重新入队，等待 worker 消费
-    enqueue_document_job(redis_client, document.id)
+
+    # 3. 重新入队。数据库和 Redis 不是同一个事务，入队失败要补偿
+    try:
+        enqueue_document_job(redis_client, document.id)
+    except Exception:
+        logger.exception(
+            "文档重新入队失败：document_id=%s",
+            document.id,
+        )
+        document.status = previous_status
+        document.error_message = previous_error_message
+        document.processed_at = previous_processed_at
+        db.commit()
+        raise HTTPException(
+            status_code=500,
+            detail="文档重新入队失败，请稍后再试",
+        )
 
     return document

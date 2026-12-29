@@ -98,3 +98,42 @@ class TestDocumentRetryApi(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         mock_retry.assert_not_called()
         mock_enqueue.assert_not_called()
+
+    @patch("app.api.document.enqueue_document_job")
+    @patch("app.api.document.retry_document")
+    @patch("app.api.document.get_document")
+    def test_enqueue_failure_restores_completed_status(
+        self,
+        mock_get: MagicMock,
+        mock_retry: MagicMock,
+        mock_enqueue: MagicMock,
+    ):
+        mock_get.return_value = _document("completed")
+        pending = _document("pending")
+        mock_retry.return_value = pending
+        mock_enqueue.side_effect = RuntimeError("redis down")
+
+        response = self.client.post("/knowledge-bases/1/documents/11/retry")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["detail"], "文档重新入队失败，请稍后再试")
+        self.assertEqual(pending.status, "completed")
+        self.db.commit.assert_called()
+
+    @patch("app.api.document.enqueue_document_job")
+    @patch("app.api.document.retry_document")
+    @patch("app.api.document.get_document")
+    def test_failed_document_can_retry(
+        self,
+        mock_get: MagicMock,
+        mock_retry: MagicMock,
+        mock_enqueue: MagicMock,
+    ):
+        mock_get.return_value = _document("failed")
+        mock_retry.return_value = _document("pending")
+
+        response = self.client.post("/knowledge-bases/1/documents/11/retry")
+
+        self.assertEqual(response.status_code, 200)
+        mock_retry.assert_called_once()
+        mock_enqueue.assert_called_once()
