@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Document } from '@/types/document'
+import { canReprocessDocument } from '@/utils/document'
 import DocumentStatus from './DocumentStatus.vue'
 import { Document as DocumentIcon, Refresh } from '@element-plus/icons-vue' // 补全图标导入
 
@@ -23,8 +24,12 @@ const processedLabel = computed(() => {
   if (!props.item.processed_at) return ''
   return new Date(props.item.processed_at).toLocaleString('zh-CN', { hour12: false })
 })
-// 仅失败状态可重试
-const canRetry = computed(() => props.item.status === 'failed')
+const canReprocess = computed(() => canReprocessDocument(props.item.status))
+
+// 失败叫重试，已完成叫重新处理，避免用户以为文档又失败了
+const reprocessLabel = computed(() =>
+  props.item.status === 'completed' ? '重新处理' : '重试',
+)
 // 重试中防重复提交
 // const retrying = ref(false)
 
@@ -88,7 +93,7 @@ const formatSize = (bytes: number): string => {
     <div class="document-actions">
       <el-button text type="danger" @click.stop="emit('delete', item.id)"> 删除 </el-button>
       <el-button
-        v-if="canRetry"
+        v-if="canReprocess"
         link
         type="warning"
         :disabled="retrying"
@@ -96,7 +101,7 @@ const formatSize = (bytes: number): string => {
         @click.stop="handleRetry"
       >
         <el-icon><Refresh /></el-icon>
-        重试
+        {{ reprocessLabel }}
       </el-button>
     </div>
   </div>
