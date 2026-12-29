@@ -139,6 +139,30 @@ class TestSearchKnowledgeBaseScope(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reference["knowledge_base_id"], 14)
         self.assertEqual(reference["chunk_id"], 1)
 
+    async def test_model_context_keeps_full_chunk(self):
+        # 答案放在第 300 字之后，防止给模型的内容再次被截断
+        answer = "监听端口改为 8080"
+        chunk = SimpleNamespace(
+            chunk_id=1,
+            document_id=29,
+            document_name="部署手册",
+            knowledge_base_id=14,
+            knowledge_base_name="运维",
+            chunk_index=0,
+            score=0.9,
+            content="前" * 400 + answer,
+        )
+        retrieval = MagicMock()
+        retrieval.search = AsyncMock(return_value=[chunk])
+        set_retrieval_service(retrieval)
+
+        with patch("app.services.tools.SessionLocal", return_value=MagicMock()):
+            result = await search_knowledge_base("端口是多少", knowledge_base_id=14)
+
+        # 模型读到的正文和前端引用保持一致
+        self.assertIn(answer, result["content"])
+        self.assertEqual(result["references"][0]["content"], chunk.content)
+
 
 def _tool_call(name: str, arguments: dict):
     return SimpleNamespace(

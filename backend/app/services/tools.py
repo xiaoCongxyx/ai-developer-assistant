@@ -114,14 +114,17 @@ async def search_knowledge_base(query: str, knowledge_base_id: int | None = None
         if not chunks:
             return {"content": "未找到相关内容", "references": []}
 
-        # 将检索结果格式化为文本，供模型阅读
+        # 将检索结果格式化为文本，供模型阅读。
+        # 必须传完整 Chunk：向量按整块计算，二次截断可能丢掉命中原因，
+        # 也会让模型看到的内容和前端 references 不一致。
+        # 上下文长度由 CHUNK_SIZE 和 RETRIEVAL_TOP_K 统一控制。
         lines = []
         for i, chunk in enumerate(chunks, 1):
             lines.append(
                 f"[{i}] 文档：{chunk.document_name or '未知'} "
                 f"（知识库：{chunk.knowledge_base_name or '未知'}）\n"
                 f"相似度：{chunk.score:.4f}\n"
-                f"内容：{chunk.content[:300]}..."
+                f"内容：{chunk.content}"
             )
 
         content = "检索到以下相关内容：\n\n" + "\n\n".join(lines)
