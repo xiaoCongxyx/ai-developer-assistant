@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { canReprocessDocument, documentReprocessLabel } from './document'
+import {
+  canReprocessDocument,
+  documentReprocessLabel,
+  documentReprocessSuccessMessage,
+} from './document'
 
 describe('canReprocessDocument', () => {
   it('失败和已完成的文档可以重新处理', () => {
@@ -20,5 +24,19 @@ describe('documentReprocessLabel', () => {
 
   it('失败文档显示重试', () => {
     expect(documentReprocessLabel('failed')).toBe('重试')
+  })
+})
+
+describe('documentReprocessSuccessMessage', () => {
+  it('已完成文档提示重新提交处理任务', () => {
+    expect(documentReprocessSuccessMessage('completed')).toBe(
+      '已重新提交文档处理任务',
+    )
+  })
+
+  it('失败文档提示重新提交重试任务', () => {
+    expect(documentReprocessSuccessMessage('failed')).toBe(
+      '已重新提交文档重试任务',
+    )
   })
 })
