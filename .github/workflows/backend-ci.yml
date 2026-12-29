@@ -67,4 +67,5 @@ jobs:
           tests.test_retrieval_overfetch
           tests.test_retrieval_dedup
           tests.test_retrieval_threshold
+          tests.test_evaluate_retrieval
           -v

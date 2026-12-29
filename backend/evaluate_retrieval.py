@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import sys
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.retrieval import RetrievalService
@@ -27,7 +28,26 @@ TEST_QUESTIONS = [
 ]
 
 
-async def evaluate():
+def parse_knowledge_base_id(argv: list[str]) -> int:
+    """
+    从命令行读取知识库 ID。
+    argv 就是 sys.argv：第 0 项是脚本名，第 1 项是知识库 ID。
+    """
+    if len(argv) != 2:
+        raise SystemExit("用法: python evaluate_retrieval.py <知识库ID>")
+
+    try:
+        knowledge_base_id = int(argv[1])
+    except ValueError:
+        raise SystemExit("知识库 ID 必须是整数")
+
+    if knowledge_base_id <= 0:
+        raise SystemExit("知识库 ID 必须是正整数")
+
+    return knowledge_base_id
+
+
+async def evaluate(knowledge_base_id: int):
     # 组装服务（和 ChatService 里一样）
     embedding_provider = SiliconFlowEmbeddingProvider()
     embedding_service = EmbeddingService(embedding_provider)
@@ -57,7 +77,7 @@ async def evaluate():
                 db=db,
                 query=question,
                 limit=5,
-                knowledge_base_id=14,  # 你测试用的知识库
+                knowledge_base_id=knowledge_base_id,
             )
 
             if not results:
@@ -76,4 +96,4 @@ async def evaluate():
 
 
 if __name__ == "__main__":
-    asyncio.run(evaluate())
+    asyncio.run(evaluate(parse_knowledge_base_id(sys.argv)))
