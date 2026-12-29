@@ -269,9 +269,11 @@ const handleRetry = async (documentId: number) => {
     await documentStore.fetchDocuments(knowledgeBaseId.value)
     startPolling()
   } catch (error) {
-    console.error('文档重试失败:', error)
+    // 失败提示和按钮文案保持一致，避免重新处理失败时仍显示「重试」
+    const actionLabel = document.status === 'completed' ? '重新处理' : '重试'
+    console.error(`文档${actionLabel}失败:`, error)
 
-    ElMessage.error('文档重试失败，请稍后再试')
+    ElMessage.error(`文档${actionLabel}失败，请稍后再试`)
 
     await documentStore.fetchDocuments(knowledgeBaseId.value)
   }
