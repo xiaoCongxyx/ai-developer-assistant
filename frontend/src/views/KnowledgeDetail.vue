@@ -14,6 +14,20 @@ const documentStore = useDocumentStore()
 const route = useRoute()
 const router = useRouter()
 
+/** 文档搜索框。只影响本页展示，不改 store 里的列表，也不影响处理状态轮询 */
+const keyword = ref('')
+
+/**
+ * 按文件名做本地过滤。文档已经在 Pinia 里，不必为搜索再打后端。
+ */
+const filteredDocuments = computed(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return documentStore.documents
+  return documentStore.documents.filter((item) =>
+    item.name.toLowerCase().includes(query),
+  )
+})
+
 const uploadDialogVisible = ref(false)
 const uploading = ref(false)
 /** HTTP 上传发送进度 0~100；仅传输阶段，索引仍靠轮询 status。 */
@@ -307,8 +321,24 @@ onUnmounted(() => {
       <DocumentHeader :knowledge-base="knowledgeBase" @back="handleBack" @upload="handleUpload" />
 
       <section class="document-section">
+        <el-input
+          v-model="keyword"
+          class="document-search"
+          clearable
+          placeholder="搜索文档名称"
+        />
+
+        <!-- 搜索无结果时不要走 DocumentList 的「还没有文档」，否则会误以为数据被删了 -->
+        <p
+          v-if="keyword.trim() && filteredDocuments.length === 0 && documentStore.documents.length > 0"
+          class="empty-search"
+        >
+          没有匹配的文档
+        </p>
+
         <DocumentList
-          :items="documentStore.documents"
+          v-else
+          :items="filteredDocuments"
           :loading="documentStore.loading"
           :is-retrying="documentStore.isRetrying"
           @delete="handleDeleteDocument"
@@ -343,5 +373,16 @@ onUnmounted(() => {
 
 .document-section {
   padding-top: 24px;
+}
+
+.document-search {
+  width: 280px;
+  margin: 16px 0;
+}
+
+.empty-search {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
 }
 </style>
