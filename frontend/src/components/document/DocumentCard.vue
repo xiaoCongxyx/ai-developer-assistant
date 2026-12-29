@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Document } from '@/types/document'
-import { canReprocessDocument } from '@/utils/document'
+import { canReprocessDocument, documentReprocessLabel } from '@/utils/document'
 import DocumentStatus from './DocumentStatus.vue'
 import { Document as DocumentIcon, Refresh } from '@element-plus/icons-vue' // 补全图标导入
 
@@ -27,9 +27,7 @@ const processedLabel = computed(() => {
 const canReprocess = computed(() => canReprocessDocument(props.item.status))
 
 // 失败叫重试，已完成叫重新处理，避免用户以为文档又失败了
-const reprocessLabel = computed(() =>
-  props.item.status === 'completed' ? '重新处理' : '重试',
-)
+const reprocessLabel = computed(() => documentReprocessLabel(props.item.status))
 // 重试中防重复提交
 // const retrying = ref(false)
 

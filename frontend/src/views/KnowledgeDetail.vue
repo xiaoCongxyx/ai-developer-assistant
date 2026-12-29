@@ -8,6 +8,7 @@ import DocumentHeader from '@/components/document/DocumentHeader.vue'
 import DocumentList from '@/components/document/DocumentList.vue'
 import DocumentUploadDialog from '@/components/document/DocumentUploadDialog.vue'
 import { isRequestAborted } from '@/utils/abort'
+import { documentReprocessLabel } from '@/utils/document'
 
 const knowledgeBaseStore = useKnowledgeBaseStore()
 const documentStore = useDocumentStore()
@@ -259,18 +260,14 @@ const handleRetry = async (documentId: number) => {
   try {
     await documentStore.retryDocument(knowledgeBaseId.value, documentId)
 
-    ElMessage.success(
-      document.status === 'completed'
-        ? '已重新提交文档处理任务'
-        : '已重新提交文档重试任务',
-    )
+    ElMessage.success(`已重新提交文档${documentReprocessLabel(document.status)}任务`)
     // 重启轮询确保状态实时同步
     stopPolling()
     await documentStore.fetchDocuments(knowledgeBaseId.value)
     startPolling()
   } catch (error) {
     // 失败提示和按钮文案保持一致，避免重新处理失败时仍显示「重试」
-    const actionLabel = document.status === 'completed' ? '重新处理' : '重试'
+    const actionLabel = documentReprocessLabel(document.status)
     console.error(`文档${actionLabel}失败:`, error)
 
     ElMessage.error(`文档${actionLabel}失败，请稍后再试`)

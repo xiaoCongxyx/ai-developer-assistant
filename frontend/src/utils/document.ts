@@ -6,3 +6,7 @@ import type { DocumentStatus } from '@/types/document'
  */
 export const canReprocessDocument = (status: DocumentStatus): boolean =>
   status === 'failed' || status === 'completed'
+
+/** 失败文档显示「重试」，已完成文档显示「重新处理」 */
+export const documentReprocessLabel = (status: DocumentStatus): string =>
+  status === 'completed' ? '重新处理' : '重试'
