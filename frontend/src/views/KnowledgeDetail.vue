@@ -230,14 +230,40 @@ const handleDeleteDocument = async (documentId: number) => {
   }
 }
 
-// 文档失败后重新上传
+// 失败文档直接重试；已完成文档重新处理前先确认
 const handleRetry = async (documentId: number) => {
   if (!knowledgeBaseId.value) return
+
+  const document = documentStore.documents.find((item) => item.id === documentId)
+  if (!document) return
+
+  // 重新处理会删除旧向量并再次调用 Embedding，避免误点已完成文档
+  if (document.status === 'completed') {
+    try {
+      await ElMessageBox.confirm(
+        `重新处理「${document.name}」会按当前规则重新切分并重建向量。处理完成前，这份文档的检索结果可能不完整。确定继续吗？`,
+        '重新处理文档',
+        {
+          type: 'warning',
+          confirmButtonText: '确定重新处理',
+          cancelButtonText: '取消',
+        },
+      )
+    } catch (error) {
+      // 用户取消或关闭确认框，不属于失败
+      if (error === 'cancel' || error === 'close') return
+      throw error
+    }
+  }
 
   try {
     await documentStore.retryDocument(knowledgeBaseId.value, documentId)
 
-    ElMessage.success('已重新提交文档处理任务')
+    ElMessage.success(
+      document.status === 'completed'
+        ? '已重新提交文档处理任务'
+        : '已重新提交文档重试任务',
+    )
     // 重启轮询确保状态实时同步
     stopPolling()
     await documentStore.fetchDocuments(knowledgeBaseId.value)
