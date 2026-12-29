@@ -63,4 +63,5 @@ jobs:
           tests.test_qdrant_upsert_ensures_collection
           tests.test_conversation_service
           tests.test_conversation_api
+          tests.test_chunking
           -v
