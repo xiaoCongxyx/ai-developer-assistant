@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     RETRIEVAL_RELATIVE_SCORE_RATIO: float = 0.85
     # 同一文档最多保留几条高分 Chunk，避免结果被单文档占满
     RETRIEVAL_MAX_CHUNKS_PER_DOCUMENT: int = 2
-    # 向量检索先取的条数（Top-K），再做文档去重与相对阈值
+    # RAG 最终返回的最大条数（Top-K）；向量检索会先多取候选再过滤
     RETRIEVAL_TOP_K: int = 5
     # 入库切分：块大小与重叠；改后需重跑文档任务才作用于旧数据
     CHUNK_SIZE: int = 500

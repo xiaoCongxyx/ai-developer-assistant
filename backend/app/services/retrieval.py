@@ -11,6 +11,10 @@ from app.core.config import settings
 
 import math
 
+# 过量召回倍数：先取 limit * 3 条候选，
+# 给按文档去重留出余量，避免单份文档占满候选后结果不足。
+CANDIDATE_MULTIPLIER = 3
+
 
 class RetrievalService:
     """
@@ -82,10 +86,12 @@ class RetrievalService:
         query_vector = embeddings[0]
 
         # 2. 向量搜索 Qdrant Vector Search
+        # limit 是最终返回条数；先过量取候选，去重过滤后再截回
+        candidate_limit = limit * CANDIDATE_MULTIPLIER
         vector_results = await self.vector_store_service.search(
             collection_name=settings.QDRANT_COLLECTION_NAME,
             query_vector=query_vector,
-            limit=limit,
+            limit=candidate_limit,
             knowledge_base_id=knowledge_base_id,
             score_threshold=score_threshold
         )
@@ -186,4 +192,5 @@ class RetrievalService:
         #         content_seen.add(content_key)
         #         final_chunks.append(chunk)
 
-        return filtered_chunks
+        # 过滤后截回 limit，控制交给模型的上下文长度
+        return filtered_chunks[:limit]

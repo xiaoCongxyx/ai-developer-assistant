@@ -64,4 +64,5 @@ jobs:
           tests.test_conversation_service
           tests.test_conversation_api
           tests.test_chunking
+          tests.test_retrieval_overfetch
           -v
