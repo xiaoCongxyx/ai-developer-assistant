@@ -179,18 +179,17 @@ class RetrievalService:
         else:
             filtered_chunks = []
 
-        # =========================
-        # 内容级去重：完全相同的内容只保留最高分的一份
-        # =========================
-        # content_seen = set()
-        # final_chunks = []
+        # 内容去重：同一份正文只保留分数最高的一份
+        # filtered_chunks 已按分数降序，按顺序遍历时第一次出现的就是最高分
+        unique_chunks = []
+        seen_contents = set()
+        for chunk in filtered_chunks:
+            # 用完整正文判断，避免前缀相同、结论不同的片段被误删
+            content_key = chunk.content.strip()
+            if content_key in seen_contents:
+                continue
+            seen_contents.add(content_key)
+            unique_chunks.append(chunk)
 
-        # for chunk in deduped_chunks:
-        #     # 用内容前 200 字符做简单哈希（避免全文计算开销）
-        #     content_key = chunk.content[:200].strip()
-        #     if content_key not in content_seen:
-        #         content_seen.add(content_key)
-        #         final_chunks.append(chunk)
-
-        # 过滤后截回 limit，控制交给模型的上下文长度
-        return filtered_chunks[:limit]
+        # 去重后再截回 limit，空出的名额由后面的候选补上
+        return unique_chunks[:limit]
