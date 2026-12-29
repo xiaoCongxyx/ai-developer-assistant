@@ -88,21 +88,15 @@ def _recursive_split(text: str, chunk_size: int, separators: Sequence[str]) -> l
         return _recursive_split(text, chunk_size, separators=separators[1:])
 
     # 按照当前分隔符进行初步切分
-    parts = [
-        part.strip()
-        for part in text.split(separator)
-        if part.strip()
-    ]
+    # 拆分时保留分隔符和缩进，片段之间之后怎么合并都不会改变原文
+    parts = _split_keep_separator(text, separator)
 
     chunks: list[str] = []
     current = ""
 
     for part in parts:
-        candidate = (
-            f"{current}{separator}{part}"
-            if current
-            else part
-        )
+        # 分隔符已经在片段末尾，这里直接拼接即可
+        candidate = current + part
 
         if len(candidate) <= chunk_size:
             current = candidate
@@ -130,6 +124,25 @@ def _recursive_split(text: str, chunk_size: int, separators: Sequence[str]) -> l
         chunks.append(current)
     
     return chunks
+
+
+def _split_keep_separator(text: str, separator: str) -> list[str]:
+    """
+    按分隔符拆分，并把分隔符保留在前一段末尾。
+    str.split 会丢掉分隔符，导致版本号 3.12 这类内容被拼成 312；
+    这里不 strip，保证 "".join(结果) == 原文，代码缩进也能留下。
+    """
+    pieces = text.split(separator)
+    last_index = len(pieces) - 1
+
+    # 最后一段后面原本没有分隔符，所以原样保留
+    parts = [
+        piece + separator if index < last_index else piece
+        for index, piece in enumerate(pieces)
+    ]
+
+    # 文本以分隔符结尾时，最后会多出一个空串，去掉它
+    return [part for part in parts if part]
 
 
 def merge_chunks(chunks: list[str], chunk_size: int, chunk_overlap: int) -> list[str]:

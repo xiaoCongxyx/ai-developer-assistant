@@ -50,3 +50,16 @@ class TestSplitText(unittest.TestCase):
         chunks = split_text(text, chunk_size=100, chunk_overlap=0)
 
         self.assertEqual("".join(chunks), text)
+
+    def test_separators_are_preserved(self):
+        # 覆盖段落、小数点、句号和代码缩进；重叠为 0 时拼回去应与原文一致
+        text = (
+            "安装说明。\n\n"
+            "Use Python 3.12. Then run pip install -r requirements.txt.\n\n"
+            "    app = FastAPI()\n    app.include_router(router)"
+        )
+
+        chunks = split_text(text, chunk_size=30, chunk_overlap=0)
+
+        self.assertGreater(len(chunks), 1)
+        self.assertEqual("".join(chunks), text)
