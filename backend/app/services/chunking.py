@@ -46,16 +46,25 @@ def split_text(
     if chunk_overlap >= chunk_size:
         raise ValueError("chunk_overlap 必须小于 chunk_size")
 
+    # 去除前后空白
     text = text.strip()
 
+    # 空文本直接返回空列表
     if not text:
         return []
 
-    # 📌 必懂：递归切分
+    # 短文本本身没超过上限，保持一个完整 Chunk
+    if len(text) <= chunk_size:
+        return [text]
+
+    # 递归切分 + 预留重叠空间
     # 第一步：智能拆分 → 得到很多小片段
-    row_chunks = _recursive_split(text, chunk_size, separators=SEPARATORS)
+    # 每个小片段最多占 chunk_size - chunk_overlap，这样「重叠 + 新片段」一定不超过 chunk_size，重叠才能稳定生效。
+    split_size = chunk_size - chunk_overlap
+    row_chunks = _recursive_split(text, split_size, separators=SEPARATORS)
 
     # 第二步：拼接+加重叠 → 变成最终块
+    # 把小片段合并成最终 Chunk，并在相邻 Chunk 之间加入重叠
     return merge_chunks(
       row_chunks,
       chunk_size,
@@ -124,31 +133,36 @@ def _recursive_split(text: str, chunk_size: int, separators: Sequence[str]) -> l
 
 
 def merge_chunks(chunks: list[str], chunk_size: int, chunk_overlap: int) -> list[str]:
+    """
+    合并小片段，并让相邻 Chunk 重叠 chunk_overlap 个字符。
+    调用方需保证每个片段不超过 chunk_size - chunk_overlap。
+    """
     if not chunks:
         return []
 
+    # 最终结果列表
     result: list[str] = []
+    # 当前 Chunk 的内容
     current = ""
 
+    # 遍历每个小片段
     for chunk in chunks:
+        # 如果当前 Chunk 为空，直接赋值
         if not current:
             current = chunk
             continue
-    
+
+        # 同一个 Chunk 内直接续接，保留 current 的全部内容
+        if len(current) + len(chunk) <= chunk_size:
+            current += chunk
+            continue
+
+        # 放不下才结束当前块；新块以上一块的结尾开头，保住切口处的上下文
+        result.append(current)
         overlap_text = current[-chunk_overlap:] if chunk_overlap > 0 else ""
+        current = overlap_text + chunk
 
-        candidate = (
-            overlap_text
-            + chunk
-        )
-
-        if len(candidate) <= chunk_size:
-            current = candidate
-
-        else:
-            result.append(current)
-            current = chunk
-
+    # 如果当前 Chunk 不为空，添加到最终结果列表
     if current:
         result.append(current)
 
