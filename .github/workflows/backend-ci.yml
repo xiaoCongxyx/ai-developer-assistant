@@ -68,4 +68,5 @@ jobs:
           tests.test_retrieval_dedup
           tests.test_retrieval_threshold
           tests.test_evaluate_retrieval
+          tests.test_eval_knowledge_base_env
           -v

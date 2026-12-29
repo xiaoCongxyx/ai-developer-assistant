@@ -1,4 +1,5 @@
 import asyncio
+import os
 import unittest
 from collections import defaultdict
 
@@ -11,6 +12,18 @@ from app.services.embedding import EmbeddingService
 from app.services.vector_store import VectorStoreService
 from app.providers.qdrant_vector_store import QdrantVectorStore
 from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
+
+
+def parse_eval_knowledge_base_id(raw: str) -> int | None:
+    """空字符串表示没有提供 ID；非法值抛出 ValueError。"""
+    value = raw.strip()
+    if not value:
+        return None
+
+    knowledge_base_id = int(value)
+    if knowledge_base_id <= 0:
+        raise ValueError("知识库 ID 必须是正整数")
+    return knowledge_base_id
 
 
 class TestRetrievalDedupAnalysis(unittest.IsolatedAsyncioTestCase):
@@ -40,6 +53,17 @@ class TestRetrievalDedupAnalysis(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         self.db.close()
 
+    def _knowledge_base_id(self) -> int:
+        raw = os.environ.get("EVAL_KNOWLEDGE_BASE_ID", "")
+        try:
+            knowledge_base_id = parse_eval_knowledge_base_id(raw)
+        except ValueError:
+            self.skipTest("EVAL_KNOWLEDGE_BASE_ID 必须是正整数")
+
+        if knowledge_base_id is None:
+            self.skipTest("请设置环境变量 EVAL_KNOWLEDGE_BASE_ID")
+        return knowledge_base_id
+
     async def test_analyze_duplicate_in_retrieval(self):
         """
         用几个真实问题做检索，观察同一知识库内的重复/高度相似片段
@@ -50,7 +74,7 @@ class TestRetrievalDedupAnalysis(unittest.IsolatedAsyncioTestCase):
             "流式处理",
         ]
 
-        knowledge_base_id = 14  # 换成你实际在用的知识库 ID
+        knowledge_base_id = self._knowledge_base_id()
 
         print("\n========== 检索结果重复诊断 ==========\n")
 
