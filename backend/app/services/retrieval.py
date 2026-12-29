@@ -45,7 +45,7 @@ class RetrievalService:
         # None：用 Settings 的 Top-K；避免默认参数在定义时绑死数字
         limit: int | None = None, 
         knowledge_base_id: int | None = None, 
-        score_threshold: float | None = 0.6
+        score_threshold: float | None = None
     ) -> list[RetrievedChunk]:
         """
         检索相关文档片段
@@ -65,7 +65,8 @@ class RetrievalService:
             return []
 
         # limit 控制最多召回多少个 Chunk；未传则读配置
-        # score_threshold 控制召回结果必须达到的最低分数。
+        # score_threshold 为 None 时，向量库不做绝对分数过滤，
+        # 只使用后面的相对阈值。需要绝对阈值的调用方再显式传入。
         if limit is None:
             limit = settings.RETRIEVAL_TOP_K
         if limit <= 0:
