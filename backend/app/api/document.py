@@ -392,19 +392,8 @@ async def upload_document_api(
 
     try:
         document = create_document(db, data=document)
-
-        # 只入队；由 document_worker 进程消费。
-        enqueue_document_job(redis_client, document.id)
-
-        db.refresh(document)
-
-        return document
     except Exception:
-        # 如果数据库创建失败，
-        # 已经保存到磁盘的文件也必须删除。
-        #
-        # 否则会产生“孤儿文件”。
-
+        # 创建失败时数据库里还没有记录，只需删掉已保存的文件
         _cleanup_file(file_path)
 
         import traceback
@@ -413,6 +402,27 @@ async def upload_document_api(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Document 创建失败",
         )
+
+    # 创建成功后才入队。数据库和 Redis 不是同一个事务
+    try:
+        enqueue_document_job(redis_client, document.id)
+    except Exception:
+        logger.exception(
+            "文档入队失败：document_id=%s",
+            document.id,
+        )
+        # 新文档还没有向量。入队失败就撤销这次上传，避免留下 pending 且文件已被删的记录
+        db.delete(document)
+        db.commit()
+        _cleanup_file(file_path)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="文档已保存但入队失败，请重新上传",
+        )
+
+    db.refresh(document)
+
+    return document
 
 
 @router.post(
