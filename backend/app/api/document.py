@@ -35,6 +35,7 @@ from app.dependencies.indexer import get_document_indexer
 from app.core.config import settings
 from app.core.job_queue import enqueue_document_job
 from app.models.document import Document
+from app.constants.document import DocumentStatus
 
 logger = logging.getLogger(__name__)
 
@@ -426,13 +427,17 @@ async def retry_document_api(
     _user: User = Depends(get_current_user),
 ):
     """
-    重试处理失败的文档。
+    重试失败文档，或重新处理已完成文档。
 
     处理流程：
     1. 校验文档是否属于当前知识库
-    2. 重置文档状态为 pending
-    3. 清除错误信息
-    4. 重新入队，由 document_worker 消费
+    2. 只允许 failed / completed 进入重新排队
+    3. 重置文档状态为 pending
+    4. 清除错误信息
+    5. 重新入队，由 document_worker 消费
+
+    pending / processing 由队列和 worker 占用，用户接口不能再提交。
+    死信重放仍走 retry_document，因为它需要恢复卡在 processing 的任务。
 
     写操作需要登录。
     """
@@ -448,6 +453,17 @@ async def retry_document_api(
         raise HTTPException(
             status_code=404,
             detail="文档不存在",
+        )
+
+    # 用户接口只接受失败或已完成。处理中的文档如果被再次入队，
+    # 可能和正在跑的 worker 抢同一份任务。
+    if document.status not in {
+        DocumentStatus.FAILED.value,
+        DocumentStatus.COMPLETED.value,
+    }:
+        raise HTTPException(
+            status_code=400,
+            detail="只有失败或已完成的文档可以重新处理",
         )
     
     # 2. 重置文档状态
