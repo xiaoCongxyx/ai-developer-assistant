@@ -31,15 +31,12 @@ def create_knowledge_base_api(
 )
 def get_knowledge_bases_api(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
-    获取所有 knowledgeBase。
-
-    读接口同样需要登录，与整站登录态对齐。
+    只返回当前登录用户自己的知识库。
     """
-
-    return get_knowledge_bases(db)
+    return get_knowledge_bases(db, user_id=user.id)
 
 @router.get(
     "/{knowledge_base_id}",

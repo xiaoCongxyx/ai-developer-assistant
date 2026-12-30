@@ -31,15 +31,21 @@ def create_knowledge_base(
 
     return knowledge_base
 
-def get_knowledge_bases(db: Session):
+def get_knowledge_bases(db: Session, user_id: int) -> list[KnowledgeBase]:
     """
-    获取所有 knowledge 
+    只返回当前用户的知识库。
+
+    登录只能证明身份。列表必须再按主人过滤，
+    否则任意登录用户都能看到别人的库。
+    详情、上传、检索的越权检查放到下一步。
     """
-    
+    if user_id <= 0:
+        raise ValueError("user_id 必须是正整数")
+
     result = db.execute(
-        select(KnowledgeBase).order_by(
-            KnowledgeBase.created_at.desc()
-        )
+        select(KnowledgeBase)
+        .where(KnowledgeBase.user_id == user_id)
+        .order_by(KnowledgeBase.created_at.desc())
     )
 
     return list(result.scalars().all())
