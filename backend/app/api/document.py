@@ -102,7 +102,7 @@ def create_document_api(
     knowledge_base_id: int,
     data: DocumentCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     # HTTP 层负责把业务错误转换成 HTTP 错误。
     #
@@ -120,6 +120,9 @@ def create_document_api(
                 detail="Knowledge Base ID 不一致",
             )
         )
+
+    # 只能往当前用户自己的知识库创建文档。
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
 
     try:
         return create_document(db, data)
