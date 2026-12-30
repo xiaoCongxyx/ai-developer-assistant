@@ -1,0 +1,74 @@
+{
+  "knowledge_base_id": 1,
+  "k": 5,
+  "hits": 13,
+  "total": 13,
+  "hit_rate": 1.0,
+  "cases": [
+    {
+      "question": "在联合类型与交叉类型中，哪种更适合定义多模态AI输出？",
+      "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "如何用 TypeScript 的泛型与条件类型实现灵活的类型推导？",
+      "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "前端状态管理有哪些常见方案？",
+      "expected_document": "三、前端状态管理与数据流（21题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "如何优化前端渲染性能？",
+      "expected_document": "四、性能优化与渲染（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "在万条级别的AI对话历史中，如何实现毫秒级搜索与过滤？",
+      "expected_document": "四、性能优化与渲染（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "TypeScript 中如何用类型守卫处理动态变化的 AI 接口返回字段？",
+      "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "如何用模板字面量类型约束 AI 返回的日期和 ID 格式？",
+      "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "请设计一个定位虚拟化渲染方案，用于超长AI生成内容的平滑滚动与快速定位",
+      "expected_document": "四、性能优化与渲染（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "知识库问答场景下，如何设计前端的引用展示？",
+      "expected_document": "ai-app-dev-interview-guide.md",
+      "hit": true
+    },
+    {
+      "question": "多模态 AI 输出为什么不适合用交叉类型定义？",
+      "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "什么是 RAG？解决什么问题？",
+      "expected_document": "AI应用开发面试题.md",
+      "hit": true
+    },
+    {
+      "question": "请设计一个支持断线重连和消息去重的 SSE 客户端，并处理 AI 长文本生成中的网络抖动问题",
+      "expected_document": "二、流式处理与实时通信（25题）.pdf",
+      "hit": true
+    },
+    {
+      "question": "如何设计一个AI前端项目的标准化目录结构？",
+      "expected_document": "七、AI工程化与前端工具链（18题） .pdf",
+      "hit": true
+    }
+  ]
+}

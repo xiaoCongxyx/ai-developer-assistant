@@ -4,7 +4,9 @@
 """
 
 import asyncio
+import json
 import sys
+from pathlib import Path
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -150,6 +152,7 @@ async def evaluate(knowledge_base_id: int):
 
     db = SessionLocal()
     hits = 0
+    case_results = []
 
     try:
         existing_names = load_document_names(db, knowledge_base_id)
@@ -185,6 +188,14 @@ async def evaluate(knowledge_base_id: int):
             else:
                 print("Hit@5: 未命中")
 
+            case_results.append(
+                {
+                    "question": question,
+                    "expected_document": expected_document,
+                    "hit": hit_at_k(results, expected_document),
+                }
+            )
+
             if not results:
                 print("未检索到结果")
                 continue
@@ -199,6 +210,25 @@ async def evaluate(knowledge_base_id: int):
         total = len(TEST_CASES)
         rate = hits / total if total else 0
         print(f"\nHit@5 总结: {hits}/{total} = {rate:.0%}")
+
+        baseline_path = Path(__file__).resolve().parent / "evaluation_baseline.json"
+        baseline_path.write_text(
+            json.dumps(
+                {
+                    "knowledge_base_id": knowledge_base_id,
+                    "k": 5,
+                    "hits": hits,
+                    "total": total,
+                    "hit_rate": rate,
+                    "cases": case_results,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"基线已写入: {baseline_path}")
 
     finally:
         db.close()
