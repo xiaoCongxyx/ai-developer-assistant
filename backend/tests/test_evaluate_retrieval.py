@@ -1,7 +1,11 @@
 import unittest
 from types import SimpleNamespace
 
-from evaluate_retrieval import hit_at_k, parse_knowledge_base_id
+from evaluate_retrieval import (
+    find_missing_expected_documents,
+    hit_at_k,
+    parse_knowledge_base_id,
+)
 
 
 class TestParseKnowledgeBaseId(unittest.TestCase):
@@ -36,3 +40,27 @@ class TestHitAtK(unittest.TestCase):
     def test_empty_expected_document_is_a_miss(self):
         results = [SimpleNamespace(document_name="guide.md")]
         self.assertFalse(hit_at_k(results, "  "))
+
+
+class TestFindMissingExpectedDocuments(unittest.TestCase):
+    def test_returns_names_absent_from_knowledge_base(self):
+        missing = find_missing_expected_documents(
+            ["guide.md", "missing.md"],
+            ["guide.md", "other.md"],
+        )
+        self.assertEqual(missing, ["missing.md"])
+
+    def test_placeholder_counts_as_missing(self):
+        missing = find_missing_expected_documents(
+            ["请改成知识库里的真实文件名"],
+            ["guide.md"],
+        )
+        self.assertEqual(missing, ["请改成知识库里的真实文件名"])
+
+    def test_returns_empty_when_all_labels_exist(self):
+        missing = find_missing_expected_documents(
+            ["guide.md"],
+            ["guide.md", "other.md"],
+        )
+        self.assertEqual(missing, [])
+

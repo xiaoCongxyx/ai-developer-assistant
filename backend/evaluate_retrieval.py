@@ -5,8 +5,11 @@
 
 import asyncio
 import sys
+from sqlalchemy import select
+
 from app.core.config import settings
 from app.core.database import SessionLocal
+from app.models.document import Document
 from app.services.retrieval import RetrievalService
 from app.services.embedding import EmbeddingService
 from app.services.vector_store import VectorStoreService
@@ -85,6 +88,33 @@ def hit_at_k(results: list, expected_document: str) -> bool:
     return any((chunk.document_name or "").strip() == expected for chunk in results)
 
 
+PLACEHOLDER_DOCUMENT = "请改成知识库里的真实文件名"
+
+
+def find_missing_expected_documents(
+    expected_names: list[str],
+    existing_names: list[str],
+) -> list[str]:
+    """找出评估集里有、但当前知识库没有的期望文档名。"""
+    existing = {name.strip() for name in existing_names}
+    missing: list[str] = []
+    for name in expected_names:
+        cleaned = name.strip()
+        # 占位名也算缺失，避免把“还没填文件名”统计成检索未命中
+        if not cleaned or cleaned == PLACEHOLDER_DOCUMENT or cleaned not in existing:
+            if cleaned not in missing:
+                missing.append(cleaned or name)
+    return missing
+
+
+def load_document_names(db, knowledge_base_id: int) -> list[str]:
+    """读取指定知识库里的文档名，供评估前核对标签。"""
+    rows = db.execute(
+        select(Document.name).where(Document.knowledge_base_id == knowledge_base_id)
+    ).scalars().all()
+    return list(rows)
+
+
 async def evaluate(knowledge_base_id: int):
     # 组装服务（和 ChatService 里一样）
     embedding_provider = SiliconFlowEmbeddingProvider()
@@ -107,6 +137,17 @@ async def evaluate(knowledge_base_id: int):
     hits = 0
 
     try:
+        existing_names = load_document_names(db, knowledge_base_id)
+        missing_names = find_missing_expected_documents(
+            [case["expected_document"] for case in TEST_CASES],
+            existing_names,
+        )
+        if missing_names:
+            print("评估集里的期望文档不在当前知识库中，先不要计算 Hit@5：")
+            for name in missing_names:
+                print(f"- {name}")
+            raise SystemExit(1)
+
         for i, case in enumerate(TEST_CASES, 1):
             question = case["question"]
             expected_document = case["expected_document"]
