@@ -1,6 +1,7 @@
 import unittest
+from types import SimpleNamespace
 
-from evaluate_retrieval import parse_knowledge_base_id
+from evaluate_retrieval import hit_at_k, parse_knowledge_base_id
 
 
 class TestParseKnowledgeBaseId(unittest.TestCase):
@@ -18,3 +19,20 @@ class TestParseKnowledgeBaseId(unittest.TestCase):
     def test_non_positive_id_exits(self):
         with self.assertRaises(SystemExit):
             parse_knowledge_base_id(["evaluate_retrieval.py", "0"])
+
+
+class TestHitAtK(unittest.TestCase):
+    def test_hits_when_expected_document_is_in_top_k(self):
+        results = [
+            SimpleNamespace(document_name="other.md"),
+            SimpleNamespace(document_name="guide.md"),
+        ]
+        self.assertTrue(hit_at_k(results, "guide.md"))
+
+    def test_misses_when_expected_document_is_absent(self):
+        results = [SimpleNamespace(document_name="other.md")]
+        self.assertFalse(hit_at_k(results, "guide.md"))
+
+    def test_empty_expected_document_is_a_miss(self):
+        results = [SimpleNamespace(document_name="guide.md")]
+        self.assertFalse(hit_at_k(results, "  "))

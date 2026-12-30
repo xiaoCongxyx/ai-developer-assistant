@@ -13,18 +13,48 @@ from app.services.vector_store import VectorStoreService
 from app.providers.qdrant_vector_store import QdrantVectorStore
 from app.providers.siliconflow_embedding import SiliconFlowEmbeddingProvider
 
-# 测试问题
-TEST_QUESTIONS = [
-    "在联合类型与交叉类型中，哪种更适合定义多模态AI输出？",
-    "如何用 TypeScript 的泛型与条件类型实现灵活的类型推导？",
-    "前端状态管理有哪些常见方案？",
-    "如何优化前端渲染性能？",
-    "流式处理与实时通信有哪些实现方式？",
-    "TypeScript 中如何用类型守卫处理动态变化的 AI 接口返回字段？",
-    "如何用模板字面量类型约束 AI 返回的日期和 ID 格式？",
-    "前端在处理 AI 流式输出时，如何避免频繁重渲染？",
-    "知识库问答场景下，如何设计前端的引用展示？",
-    "多模态 AI 输出为什么不适合用交叉类型定义？",
+# 每条用例记录期望文档，评估时可以判断是否命中，而不只是打印检索结果。
+TEST_CASES = [
+    {
+        "question": "在联合类型与交叉类型中，哪种更适合定义多模态AI输出？",
+        "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+    },
+    {
+        "question": "如何用 TypeScript 的泛型与条件类型实现灵活的类型推导？",
+        "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+    },
+    {
+        "question": "前端状态管理有哪些常见方案？",
+        "expected_document": "三、前端状态管理与数据流（21题）.pdf",
+    },
+    {
+        "question": "如何优化前端渲染性能？",
+        "expected_document": "四、性能优化与渲染（20题）.pdf",
+    },
+    {
+        "question": "流式处理与实时通信有哪些实现方式？",
+        "expected_document": "二、流式处理与实时通信（25题）.pdf",
+    },
+    {
+        "question": "TypeScript 中如何用类型守卫处理动态变化的 AI 接口返回字段？",
+        "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+    },
+    {
+        "question": "如何用模板字面量类型约束 AI 返回的日期和 ID 格式？",
+        "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+    },
+    {
+        "question": "前端在处理 AI 流式输出时，如何避免频繁重渲染？",
+        "expected_document": "二、流式处理与实时通信（25题）.pdf",
+    },
+    {
+        "question": "知识库问答场景下，如何设计前端的引用展示？",
+        "expected_document": "请改成知识库里的真实文件名",
+    },
+    {
+        "question": "多模态 AI 输出为什么不适合用交叉类型定义？",
+        "expected_document": "一、TypeScript与类型系统（20题）.pdf",
+    },
 ]
 
 
@@ -47,6 +77,14 @@ def parse_knowledge_base_id(argv: list[str]) -> int:
     return knowledge_base_id
 
 
+def hit_at_k(results: list, expected_document: str) -> bool:
+    """前 K 条里只要出现期望文档名，就算命中。K 由调用方传入的结果条数决定。"""
+    expected = expected_document.strip()
+    if not expected:
+        return False
+    return any((chunk.document_name or "").strip() == expected for chunk in results)
+
+
 async def evaluate(knowledge_base_id: int):
     # 组装服务（和 ChatService 里一样）
     embedding_provider = SiliconFlowEmbeddingProvider()
@@ -66,11 +104,15 @@ async def evaluate(knowledge_base_id: int):
     )
 
     db = SessionLocal()
+    hits = 0
 
     try:
-        for i, question in enumerate(TEST_QUESTIONS, 1):
+        for i, case in enumerate(TEST_CASES, 1):
+            question = case["question"]
+            expected_document = case["expected_document"]
             print(f"\n{'='*60}")
             print(f"问题 {i}: {question}")
+            print(f"期望文档: {expected_document}")
             print(f"{'='*60}")
 
             results = await retrieval_service.search(
@@ -79,6 +121,13 @@ async def evaluate(knowledge_base_id: int):
                 limit=5,
                 knowledge_base_id=knowledge_base_id,
             )
+
+            # 空结果按未命中计；即使后面还要打印片段，命中也要先记下来。
+            if hit_at_k(results, expected_document):
+                hits += 1
+                print("Hit@5: 命中")
+            else:
+                print("Hit@5: 未命中")
 
             if not results:
                 print("未检索到结果")
@@ -90,6 +139,10 @@ async def evaluate(knowledge_base_id: int):
                 print(f"知识库: {chunk.knowledge_base_name} (ID: {chunk.knowledge_base_id})")
                 print(f"片段序号: {chunk.chunk_index}")
                 print(f"内容预览: {chunk.content[:100].replace(chr(10), ' ')}...")
+
+        total = len(TEST_CASES)
+        rate = hits / total if total else 0
+        print(f"\nHit@5 总结: {hits}/{total} = {rate:.0%}")
 
     finally:
         db.close()
