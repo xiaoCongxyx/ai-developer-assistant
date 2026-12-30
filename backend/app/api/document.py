@@ -181,10 +181,14 @@ def update_document_api(
     document_id: int,
     data: DocumentUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    # 更新之前同样必须校验 Document
-    # 是否属于当前 KnowledgeBase。
+    """
+    只允许更新当前用户自己知识库下的文档。
+
+    先确认知识库属于当前用户，再确认文档属于这个知识库。
+    """
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
 
     document = get_document(db, knowledge_base_id, document_id)
 
