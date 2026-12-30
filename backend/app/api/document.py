@@ -475,7 +475,7 @@ async def retry_document_api(
     document_id: int,
     db: Session = Depends(get_db),
     redis_client: Redis = Depends(get_redis_client),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
     重试失败文档，或重新处理已完成文档。
@@ -491,7 +491,10 @@ async def retry_document_api(
     死信重放仍走 retry_document，因为它需要恢复卡在 processing 的任务。
 
     写操作需要登录。
+    只能操作当前用户自己知识库下的文档。
     """
+
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
 
     # 1. 查询文档，并校验知识库归属
     document = get_document(

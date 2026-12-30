@@ -46,6 +46,7 @@ class TestDocumentRetryApi(unittest.TestCase):
     def tearDown(self):
         self.app.dependency_overrides.clear()
 
+    @patch("app.api.document._require_owned_knowledge_base")
     @patch("app.api.document.enqueue_document_job")
     @patch("app.api.document.retry_document")
     @patch("app.api.document.get_document")
@@ -54,6 +55,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_get: MagicMock,
         mock_retry: MagicMock,
         mock_enqueue: MagicMock,
+        _mock_owned: MagicMock,
     ):
         mock_get.return_value = _document("completed")
         mock_retry.return_value = _document("pending")
@@ -64,6 +66,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_retry.assert_called_once()
         mock_enqueue.assert_called_once()
 
+    @patch("app.api.document._require_owned_knowledge_base")
     @patch("app.api.document.enqueue_document_job")
     @patch("app.api.document.retry_document")
     @patch("app.api.document.get_document")
@@ -72,6 +75,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_get: MagicMock,
         mock_retry: MagicMock,
         mock_enqueue: MagicMock,
+        _mock_owned: MagicMock,
     ):
         mock_get.return_value = _document("processing")
 
@@ -82,6 +86,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_retry.assert_not_called()
         mock_enqueue.assert_not_called()
 
+    @patch("app.api.document._require_owned_knowledge_base")
     @patch("app.api.document.enqueue_document_job")
     @patch("app.api.document.retry_document")
     @patch("app.api.document.get_document")
@@ -90,6 +95,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_get: MagicMock,
         mock_retry: MagicMock,
         mock_enqueue: MagicMock,
+        _mock_owned: MagicMock,
     ):
         mock_get.return_value = _document("pending")
 
@@ -99,6 +105,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_retry.assert_not_called()
         mock_enqueue.assert_not_called()
 
+    @patch("app.api.document._require_owned_knowledge_base")
     @patch("app.api.document.enqueue_document_job")
     @patch("app.api.document.retry_document")
     @patch("app.api.document.get_document")
@@ -107,6 +114,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_get: MagicMock,
         mock_retry: MagicMock,
         mock_enqueue: MagicMock,
+        _mock_owned: MagicMock,
     ):
         mock_get.return_value = _document("completed")
         pending = _document("pending")
@@ -120,6 +128,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         self.assertEqual(pending.status, "completed")
         self.db.commit.assert_called()
 
+    @patch("app.api.document._require_owned_knowledge_base")
     @patch("app.api.document.enqueue_document_job")
     @patch("app.api.document.retry_document")
     @patch("app.api.document.get_document")
@@ -128,6 +137,7 @@ class TestDocumentRetryApi(unittest.TestCase):
         mock_get: MagicMock,
         mock_retry: MagicMock,
         mock_enqueue: MagicMock,
+        _mock_owned: MagicMock,
     ):
         mock_get.return_value = _document("failed")
         mock_retry.return_value = _document("pending")
