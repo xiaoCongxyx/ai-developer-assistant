@@ -36,7 +36,7 @@ TEST_CASES = [
     },
     {
         "question": "流式处理与实时通信有哪些实现方式？",
-        "expected_document": "二、流式处理与实时通信（25题）.pdf",
+        "expected_document": "ai-app-dev-interview-guide.md",
     },
     {
         "question": "TypeScript 中如何用类型守卫处理动态变化的 AI 接口返回字段？",
@@ -48,11 +48,11 @@ TEST_CASES = [
     },
     {
         "question": "前端在处理 AI 流式输出时，如何避免频繁重渲染？",
-        "expected_document": "二、流式处理与实时通信（25题）.pdf",
+        "expected_document": "ai-app-dev-interview-guide.md",
     },
     {
         "question": "知识库问答场景下，如何设计前端的引用展示？",
-        "expected_document": "请改成知识库里的真实文件名",
+        "expected_document": "ai-app-dev-interview-guide.md",
     },
     {
         "question": "多模态 AI 输出为什么不适合用交叉类型定义？",
