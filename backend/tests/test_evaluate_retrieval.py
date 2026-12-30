@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 from evaluate_retrieval import (
+    compare_case_hits,
     find_missing_expected_documents,
     hit_at_k,
     parse_knowledge_base_id,
@@ -63,4 +64,21 @@ class TestFindMissingExpectedDocuments(unittest.TestCase):
             ["guide.md", "other.md"],
         )
         self.assertEqual(missing, [])
+
+
+class TestCompareCaseHits(unittest.TestCase):
+    def test_returns_questions_whose_hit_changed(self):
+        previous = [
+            {"question": "q1", "hit": True},
+            {"question": "q2", "hit": True},
+        ]
+        current = [
+            {"question": "q1", "hit": True},
+            {"question": "q2", "hit": False},
+        ]
+        self.assertEqual(compare_case_hits(previous, current), ["q2"])
+
+    def test_returns_empty_when_hits_match(self):
+        cases = [{"question": "q1", "hit": True}]
+        self.assertEqual(compare_case_hits(cases, cases), [])
 

@@ -124,6 +124,26 @@ def find_missing_expected_documents(
     return missing
 
 
+def compare_case_hits(
+    previous_cases: list[dict],
+    current_cases: list[dict],
+) -> list[str]:
+    """找出命中结果和基线不一致的题目。"""
+    previous_hits = {
+        case["question"]: case["hit"]
+        for case in previous_cases
+    }
+    changed: list[str] = []
+    for case in current_cases:
+        question = case["question"]
+        if question not in previous_hits:
+            changed.append(question)
+            continue
+        if previous_hits[question] != case["hit"]:
+            changed.append(question)
+    return changed
+
+
 def load_document_names(db, knowledge_base_id: int) -> list[str]:
     """读取指定知识库里的文档名，供评估前核对标签。"""
     rows = db.execute(
@@ -212,23 +232,34 @@ async def evaluate(knowledge_base_id: int):
         print(f"\nHit@5 总结: {hits}/{total} = {rate:.0%}")
 
         baseline_path = Path(__file__).resolve().parent / "evaluation_baseline.json"
-        baseline_path.write_text(
-            json.dumps(
-                {
-                    "knowledge_base_id": knowledge_base_id,
-                    "k": 5,
-                    "hits": hits,
-                    "total": total,
-                    "hit_rate": rate,
-                    "cases": case_results,
-                },
-                ensure_ascii=False,
-                indent=2,
+        current_result = {
+            "knowledge_base_id": knowledge_base_id,
+            "k": 5,
+            "hits": hits,
+            "total": total,
+            "hit_rate": rate,
+            "cases": case_results,
+        }
+
+        # 已有基线时只比较，不覆盖。基线要留着给以后改检索时对照。
+        if baseline_path.exists():
+            previous = json.loads(baseline_path.read_text(encoding="utf-8"))
+            changed_questions = compare_case_hits(previous.get("cases", []), case_results)
+            print(
+                f"相对基线: {previous.get('hits')}/{previous.get('total')} -> {hits}/{total}"
             )
-            + "\n",
-            encoding="utf-8",
-        )
-        print(f"基线已写入: {baseline_path}")
+            if changed_questions:
+                print("命中结果发生变化的题目：")
+                for question in changed_questions:
+                    print(f"- {question}")
+            else:
+                print("各题命中结果与基线一致")
+        else:
+            baseline_path.write_text(
+                json.dumps(current_result, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            print(f"基线已写入: {baseline_path}")
 
     finally:
         db.close()
