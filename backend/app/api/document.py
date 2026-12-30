@@ -304,7 +304,7 @@ async def upload_document_api(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     redis_client: Redis = Depends(get_redis_client),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
     上传文档：落库后把 document_id 推入 Redis 队列。
@@ -317,6 +317,9 @@ async def upload_document_api(
     这个参数来自 multipart/form-data。
     写操作需要登录。
     """
+
+    # 先确认库属于当前用户，再保存文件，避免越权写入和留下孤儿文件。
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
 
     # filename 来自客户端。
     #

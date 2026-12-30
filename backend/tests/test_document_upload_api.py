@@ -47,6 +47,7 @@ class TestDocumentUploadApi(unittest.TestCase):
     def tearDown(self):
         self.app.dependency_overrides.clear()
 
+    @patch("app.api.document._require_owned_knowledge_base")
     @patch("app.api.document._cleanup_file")
     @patch("app.api.document.enqueue_document_job")
     @patch("app.api.document.create_document")
@@ -65,6 +66,7 @@ class TestDocumentUploadApi(unittest.TestCase):
         mock_create: MagicMock,
         mock_enqueue: MagicMock,
         mock_cleanup: MagicMock,
+        _mock_owned: MagicMock,
     ):
         mock_save.return_value = ("guide.txt", 12)
         storage_path = MagicMock()
