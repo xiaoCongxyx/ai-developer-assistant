@@ -263,3 +263,43 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
                 "worker_ids": [],
             },
         )
+
+    @patch("app.api.document_jobs.enqueue_document_job", side_effect=RuntimeError("redis down"))
+    @patch("app.api.document_jobs.retry_document")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_enqueue_failure_returns_to_dead(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_retry: MagicMock,
+        _mock_enqueue: MagicMock,
+    ):
+        self.redis_client.rpop.return_value = "11"
+        mock_get_by_id.return_value = MagicMock(id=11)
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["detail"], "死信重放入队失败，请稍后再试")
+        mock_retry.assert_called_once()
+        self.redis_client.lpush.assert_called_once()
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
+
+    @patch("app.api.document_jobs.enqueue_document_job", side_effect=RuntimeError("redis down"))
+    @patch("app.api.document_jobs.retry_document")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_by_id_enqueue_failure_returns_to_dead(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_retry: MagicMock,
+        _mock_enqueue: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=7)
+        self.redis_client.lrem.return_value = 1
+
+        response = self.client.post("/document-jobs/dead-letter/7/replay")
+
+        self.assertEqual(response.status_code, 500)
+        mock_retry.assert_called_once()
+        self.redis_client.lpush.assert_called_once()
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "7")
+

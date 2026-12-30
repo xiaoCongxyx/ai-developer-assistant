@@ -130,7 +130,16 @@ async def replay_dead_letter_api(
             detail=str(error),
         ) from error
 
-    enqueue_document_job(redis_client, document_id)
+    try:
+        enqueue_document_job(redis_client, document_id)
+    except Exception:
+        # 已经离开死信，入主队列失败必须放回去，否则任务会丢
+        enqueue_document_dead_letter(redis_client, document_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="死信重放入队失败，请稍后再试",
+        )
+
     return {"document_id": document_id, "status": "replayed"}
 
 
@@ -173,7 +182,15 @@ async def replay_dead_letter_by_id(
             detail=str(error),
         ) from error
 
-    enqueue_document_job(redis_client, document_id)
+    try:
+        enqueue_document_job(redis_client, document_id)
+    except Exception:
+        enqueue_document_dead_letter(redis_client, document_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="死信重放入队失败，请稍后再试",
+        )
+
     return {"document_id": document_id, "status": "replayed"}
 
 
