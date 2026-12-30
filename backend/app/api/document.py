@@ -209,9 +209,14 @@ async def delete_document_api(
     document_id: int,
     db: Session = Depends(get_db),
     indexer: DocumentIndexer = Depends(get_document_indexer),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    # 删除同样必须校验父资源关系。
+    """
+    只允许删除当前用户自己知识库下的文档。
+
+    先确认知识库属于当前用户，再确认文档属于这个知识库。
+    """
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
 
     # 1. 校验文档是否属于当前知识库
     document = get_document(db, knowledge_base_id, document_id)
