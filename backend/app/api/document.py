@@ -23,6 +23,7 @@ from app.services.document import (
     retry_document,
     update_document,
 )
+from app.services.knowledge_base import get_knowledge_base_for_user
 from app.core.file import (
     MAX_FILE_SIZE,
     validate_file_extension,
@@ -53,6 +54,28 @@ def _cleanup_file(file_path: str) -> None:
             storage_path.unlink()
     except Exception:
         logger.warning(f"清理文件失败: {file_path}", exc_info=True)
+
+def _require_owned_knowledge_base(
+    db: Session,
+    knowledge_base_id: int,
+    user_id: int,
+) -> None:
+    """
+    确认知识库属于当前用户。
+
+    别人的库和不存在的库都返回 404。
+    文档接口先复用这一处检查，避免每个路由各写一遍。
+    """
+    knowledge_base = get_knowledge_base_for_user(
+        db,
+        knowledge_base_id,
+        user_id=user_id,
+    )
+    if knowledge_base is None:
+        raise HTTPException(
+            status_code=404,
+            detail="知识库不存在",
+        )
 
 # FastAPI 的 Depends 用来处理依赖注入。
 #
@@ -113,9 +136,12 @@ def create_document_api(
 def get_documents_api(
     knowledge_base_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    # 获取某个知识库下的所有 Document。读接口需要登录。
+    """
+    只返回当前用户自己知识库下的文档。
+    """
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
     return get_documents(db, knowledge_base_id)
 
 @router.get(
