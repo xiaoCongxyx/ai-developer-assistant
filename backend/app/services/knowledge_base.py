@@ -63,6 +63,29 @@ def get_knowledge_base(db: Session, knowledge_base_id: int) -> KnowledgeBase | N
 
     return result.scalar_one_or_none()
 
+def get_knowledge_base_for_user(
+    db: Session,
+    knowledge_base_id: int,
+    user_id: int,
+) -> KnowledgeBase | None:
+    """
+    按 id 读取知识库，并且必须属于当前用户。
+
+    别人的库和不存在的库都返回 None，
+    接口统一映射成 404，避免暴露这个 id 是否存在。
+    """
+    if knowledge_base_id <= 0 or user_id <= 0:
+        raise ValueError("id 必须是正整数")
+
+    result = db.execute(
+        select(KnowledgeBase).where(
+            KnowledgeBase.id == knowledge_base_id,
+            KnowledgeBase.user_id == user_id,
+        )
+    )
+
+    return result.scalar_one_or_none()
+
 def update_knowledge_base(db: Session, knowledge_base: KnowledgeBase, data: KnowledgeBaseUpdate) -> KnowledgeBase:
     """
     更新 knowledge
