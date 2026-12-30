@@ -68,6 +68,11 @@ TEST_CASES = [
         # 流式 PDF 目前没有评估题。文件名要和知识库中的名称完全一致。
         "expected_document": "二、流式处理与实时通信（25题）.pdf",
     },
+    {
+        "question": "如何设计一个AI前端项目的标准化目录结构？",
+        # 工程化 PDF 目前没有评估题。文件名在 ）和 .pdf 之间有一个空格。
+        "expected_document": "七、AI工程化与前端工具链（18题） .pdf",
+    },
 ]
 
 
