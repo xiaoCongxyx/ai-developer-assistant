@@ -58,6 +58,11 @@ TEST_CASES = [
         "question": "多模态 AI 输出为什么不适合用交叉类型定义？",
         "expected_document": "一、TypeScript与类型系统（20题）.pdf",
     },
+    {
+        "question": "什么是 RAG？解决什么问题？",
+        # 这份项目笔记目前没有评估题。补上后，Hit@5 才能检查它会不会被检索到。
+        "expected_document": "AI应用开发面试题.md",
+    },
 ]
 
 
