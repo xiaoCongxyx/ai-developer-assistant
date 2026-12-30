@@ -152,14 +152,15 @@ def get_document_api(
     knowledge_base_id: int,
     document_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    # 必须同时校验：
-    # document_id
-    # +
-    # knowledge_base_id
-    # 防止访问其他知识库的数据。
-    # 读接口需要登录。
+    """
+    读取当前用户自己知识库下的单个文档。
+
+    先确认知识库属于当前用户，再确认文档属于这个知识库。
+    任一层失败都返回 404。
+    """
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
 
     document = get_document(db, knowledge_base_id, document_id)
 
