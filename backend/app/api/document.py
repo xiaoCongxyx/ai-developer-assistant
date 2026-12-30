@@ -262,11 +262,13 @@ async def batch_delete_documents_api(
     document_ids: list[int],
     db: Session = Depends(get_db),
     indexer: DocumentIndexer = Depends(get_document_indexer),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
-    批量删除document
+    只允许批量删除当前用户自己知识库下的文档。
     """
+    _require_owned_knowledge_base(db, knowledge_base_id, user.id)
+
     if not document_ids:
         raise HTTPException(
             status_code=400,
