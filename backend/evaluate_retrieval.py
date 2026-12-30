@@ -35,8 +35,8 @@ TEST_CASES = [
         "expected_document": "四、性能优化与渲染（20题）.pdf",
     },
     {
-        "question": "流式处理与实时通信有哪些实现方式？",
-        "expected_document": "ai-app-dev-interview-guide.md",
+        "question": "在万条级别的AI对话历史中，如何实现毫秒级搜索与过滤？",
+        "expected_document": "四、性能优化与渲染（20题）.pdf",
     },
     {
         "question": "TypeScript 中如何用类型守卫处理动态变化的 AI 接口返回字段？",
@@ -47,8 +47,8 @@ TEST_CASES = [
         "expected_document": "一、TypeScript与类型系统（20题）.pdf",
     },
     {
-        "question": "前端在处理 AI 流式输出时，如何避免频繁重渲染？",
-        "expected_document": "ai-app-dev-interview-guide.md",
+        "question": "请设计一个定位虚拟化渲染方案，用于超长AI生成内容的平滑滚动与快速定位",
+        "expected_document": "四、性能优化与渲染（20题）.pdf",
     },
     {
         "question": "知识库问答场景下，如何设计前端的引用展示？",
