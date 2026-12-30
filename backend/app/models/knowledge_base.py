@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from typing import TYPE_CHECKING
@@ -18,6 +18,13 @@ class KnowledgeBase(Base):
           primary_key=True,
           autoincrement=True,
       )
+
+    # 可空：旧知识库还没有主人。接口按用户过滤放到下一步。
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
 
     name: Mapped[str] = mapped_column(
         String(100),
