@@ -18,15 +18,12 @@ router = APIRouter(
 def create_knowledge_base_api(
     data: KnowledgeBaseCreate,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
-    创建 knowledgeBase。
-
-    写操作需要登录，避免匿名改数据。
+    创建知识库。主人取当前登录用户，不取请求体。
     """
-
-    return create_knowledge_base(db, data)
+    return create_knowledge_base(db, data, user_id=user.id)
 
 @router.get(
     "",

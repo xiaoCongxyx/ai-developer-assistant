@@ -5,14 +5,24 @@ from app.schemas.knowledge_base import KnowledgeBaseCreate, KnowledgeBaseUpdate
 from app.models.knowledge_base import KnowledgeBase
 
 
-def create_knowledge_base(db: Session, data: KnowledgeBaseCreate) -> KnowledgeBase:
+def create_knowledge_base(
+    db: Session,
+    data: KnowledgeBaseCreate,
+    user_id: int,
+) -> KnowledgeBase:
     """
-    创建 knowledge
+    创建知识库，并记下当前用户。
+
+    user_id 由接口从 JWT 传入，不从前端 body 读取。
+    列表现在仍返回全部知识库，按用户过滤放到下一步。
     """
+    if user_id <= 0:
+        raise ValueError("user_id 必须是正整数")
 
     knowledge_base = KnowledgeBase(
         name=data.name,
-        description=data.description
+        description=data.description,
+        user_id=user_id,
     )
 
     db.add(knowledge_base)
