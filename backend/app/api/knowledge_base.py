@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
 from app.schemas.knowledge_base import KnowledgeBaseCreate, KnowledgeBaseResponse, KnowledgeBaseUpdate
-from app.services.knowledge_base import create_knowledge_base, delete__knowledge_base, get_knowledge_base, get_knowledge_base_for_user, get_knowledge_bases, update_knowledge_base
+from app.services.knowledge_base import create_knowledge_base, delete__knowledge_base, get_knowledge_base_for_user, get_knowledge_bases, update_knowledge_base
 
 router = APIRouter(
     prefix="/knowledge-bases",
@@ -73,13 +73,17 @@ def update_knowledge_base_api(
     knowledge_base_id: int,
     data: KnowledgeBaseUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
-    更新 knowledgeBase。写操作需要登录。
+    只允许更新当前用户自己的知识库。
+    不是自己的，或不存在，都返回 404。
     """
-
-    knowledge_base = get_knowledge_base(db, knowledge_base_id)
+    knowledge_base = get_knowledge_base_for_user(
+        db,
+        knowledge_base_id,
+        user_id=user.id,
+    )
 
     if knowledge_base is None:
         raise HTTPException(
@@ -93,15 +97,16 @@ def update_knowledge_base_api(
 def delete_knowledge_base_api(
     knowledge_base_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """
-    删除指定 knowledgeBase。写操作需要登录。
+    只允许删除当前用户自己的知识库。
+    不是自己的，或不存在，都返回 404。
     """
-
-    knowledge_base = get_knowledge_base(
+    knowledge_base = get_knowledge_base_for_user(
         db,
         knowledge_base_id,
+        user_id=user.id,
     )
 
     if knowledge_base is None:
