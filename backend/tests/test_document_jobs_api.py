@@ -60,14 +60,17 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertIn("死信", response.json()["detail"])
 
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.retry_document")
     @patch("app.api.document_jobs.get_document_by_id")
     def test_replay_by_id_removes_and_enqueues(
         self,
         mock_get_by_id: MagicMock,
         mock_retry: MagicMock,
+        mock_get_kb: MagicMock,
     ):
-        mock_get_by_id.return_value = MagicMock(id=7)
+        mock_get_by_id.return_value = MagicMock(id=7, knowledge_base_id=1)
+        mock_get_kb.return_value = MagicMock()
         self.redis_client.lrem.return_value = 1
 
         response = self.client.post("/document-jobs/dead-letter/7/replay")
@@ -81,12 +84,15 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.redis_client.lrem.assert_called_once()
         self.redis_client.lpush.assert_called_once()
 
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.get_document_by_id")
     def test_replay_by_id_not_in_dead_returns_404(
         self,
         mock_get_by_id: MagicMock,
+        mock_get_kb: MagicMock,
     ):
-        mock_get_by_id.return_value = MagicMock(id=7)
+        mock_get_by_id.return_value = MagicMock(id=7, knowledge_base_id=1)
+        mock_get_kb.return_value = MagicMock()
         self.redis_client.lrem.return_value = 0
 
         response = self.client.post("/document-jobs/dead-letter/7/replay")
@@ -299,6 +305,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.redis_client.lpush.assert_called_once()
         self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
 
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.enqueue_document_job", side_effect=RuntimeError("redis down"))
     @patch("app.api.document_jobs.retry_document")
     @patch("app.api.document_jobs.get_document_by_id")
@@ -307,8 +314,10 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         mock_get_by_id: MagicMock,
         mock_retry: MagicMock,
         _mock_enqueue: MagicMock,
+        mock_get_kb: MagicMock,
     ):
-        mock_get_by_id.return_value = MagicMock(id=7)
+        mock_get_by_id.return_value = MagicMock(id=7, knowledge_base_id=1)
+        mock_get_kb.return_value = MagicMock()
         self.redis_client.lrem.return_value = 1
 
         response = self.client.post("/document-jobs/dead-letter/7/replay")
