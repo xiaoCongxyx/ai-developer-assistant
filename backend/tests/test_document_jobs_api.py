@@ -279,12 +279,39 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertNotIn(8, ghost_ids)
         self.assertNotIn(8, body["document_ids"])
 
-    def test_job_stats(self):
-        # llen 会被调两次（pending + dead）；用 side_effect 区分
-        self.redis_client.llen.side_effect = [3, 1]
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
+    @patch("app.api.document_jobs.list_documents_by_ids")
+    def test_job_stats(
+        self,
+        mock_list_docs: MagicMock,
+        mock_get_kb: MagicMock,
+    ):
+        def lrange_by_key(key, start, end):
+            if key == "document:jobs:dead":
+                return ["21", "22"]
+            if key == "document:jobs":
+                return ["11", "12"]
+            return []
+
+        self.redis_client.lrange.side_effect = lrange_by_key
         self.redis_client.scan.return_value = (
             0,
             ["document:worker:heartbeat:test"],
+        )
+
+        def docs_for_ids(_db, document_ids):
+            found = {
+                11: MagicMock(id=11, knowledge_base_id=1),
+                12: MagicMock(id=12, knowledge_base_id=2),
+                21: MagicMock(id=21, knowledge_base_id=1),
+            }
+            return [found[doc_id] for doc_id in document_ids if doc_id in found]
+
+        mock_list_docs.side_effect = docs_for_ids
+        mock_get_kb.side_effect = (
+            lambda _db, knowledge_base_id, _user_id: (
+                MagicMock() if knowledge_base_id == 1 else None
+            )
         )
 
         response = self.client.get("/document-jobs/stats")
@@ -293,16 +320,18 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(
             response.json(),
             {
-                "pending": 3,
+                "pending": 1,
                 "dead": 1,
                 "worker": "ok",
                 "worker_count": 1,
                 "worker_ids": ["test"],
             },
         )
+        self.redis_client.lrange.assert_any_call("document:jobs", 0, -1)
+        self.redis_client.lrange.assert_any_call("document:jobs:dead", 0, -1)
 
     def test_job_stats_worker_stale(self):
-        self.redis_client.llen.side_effect = [0, 0]
+        self.redis_client.lrange.return_value = []
         self.redis_client.scan.return_value = (0, [])
 
         response = self.client.get("/document-jobs/stats")

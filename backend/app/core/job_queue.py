@@ -157,6 +157,24 @@ def count_document_job(redis_client: Redis) -> int:
     return int(redis_client.llen(key) or 0)
 
 
+def list_document_job_ids(redis_client: Redis) -> list[int]:
+    """
+    只读列出主队列中的 document_id（不弹出）。
+
+    LRANGE 0 -1 读出全部元素。统计接口要按用户过滤，不能只用 LLEN。
+    """
+    key = settings.DOCUMENT_JOB_QUEUE_KEY
+    raw_list = redis_client.lrange(key, 0, -1) or []
+    return [int(raw) for raw in raw_list]
+
+
+def list_all_document_dead_letter_ids(redis_client: Redis) -> list[int]:
+    """只读列出全部死信 document_id，供按用户统计使用。"""
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    raw_list = redis_client.lrange(key, 0, -1) or []
+    return [int(raw) for raw in raw_list]
+
+
 def get_document_worker_id() -> str:
     """
     实例 ID：默认主机名（Compose 里通常是容器 ID 前缀）。

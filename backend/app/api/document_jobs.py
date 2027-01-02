@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, get_redis_client
 from app.core.job_queue import (
-    count_document_dead_letter,
-    count_document_job,
     dequeue_document_dead_letter,
     enqueue_document_dead_letter,
     enqueue_document_job,
+    list_all_document_dead_letter_ids,
     list_document_dead_letter_ids,
+    list_document_job_ids,
     list_document_worker_ids,
     peek_document_dead_letter,
     remove_document_dead_letter,
@@ -39,6 +39,19 @@ def _owned_knowledge_base_ids(db: Session, user_id: int, knowledge_base_ids: set
     return owned
 
 
+def _count_owned_queue_ids(db: Session, user_id: int, document_ids: list[int]) -> int:
+    """队列 id 里，只统计文档仍在、且知识库属于当前用户的数量。"""
+    if not document_ids:
+        return 0
+    docs = list_documents_by_ids(db, document_ids)
+    owned_kb_ids = _owned_knowledge_base_ids(
+        db,
+        user_id,
+        {doc.knowledge_base_id for doc in docs},
+    )
+    return sum(1 for doc in docs if doc.knowledge_base_id in owned_kb_ids)
+
+
 def _require_owned_document(db: Session, document, user_id: int) -> None:
     """文档所属知识库必须属于当前用户，否则按不存在处理。"""
     if get_knowledge_base_for_user(db, document.knowledge_base_id, user_id) is None:
@@ -54,17 +67,21 @@ def _require_owned_document(db: Session, document, user_id: int) -> None:
 )
 async def get_document_job_stats(
     redis_client: Redis = Depends(get_redis_client),
-    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> dict:
     """
-    解决什么：一眼看到待处理、失败积压，以及哪些 worker 实例在跳心跳。
-    pending / dead / worker / worker_count / worker_ids 与 /ready 同源。
+    解决什么：一眼看到自己的待处理、失败积压，以及哪些 worker 实例在跳心跳。
+    pending / dead 只统计文档仍在、且知识库属于当前用户的队列项。
+    幽灵 id 和别人的文档不计入。worker 心跳仍与 /ready 同源。
     """
+    pending_ids = list_document_job_ids(redis_client)
+    dead_ids = list_all_document_dead_letter_ids(redis_client)
     worker_ids = list_document_worker_ids(redis_client)
     worker_count = len(worker_ids)
     return {
-        "pending": count_document_job(redis_client),
-        "dead": count_document_dead_letter(redis_client),
+        "pending": _count_owned_queue_ids(db, user.id, pending_ids),
+        "dead": _count_owned_queue_ids(db, user.id, dead_ids),
         "worker": "ok" if worker_count > 0 else "stale",
         "worker_count": worker_count,
         "worker_ids": worker_ids,
