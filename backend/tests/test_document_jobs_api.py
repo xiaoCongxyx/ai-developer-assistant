@@ -151,16 +151,34 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.json(), {"document_id": 99, "removed": 1})
         self.redis_client.lrem.assert_called_once()
 
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.get_document_by_id")
     def test_remove_existing_document_rejected(
         self,
         mock_get_by_id: MagicMock,
+        mock_get_kb: MagicMock,
     ):
-        mock_get_by_id.return_value = MagicMock(id=11)
+        mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
+        mock_get_kb.return_value = MagicMock()
 
         response = self.client.delete("/document-jobs/dead-letter/11")
 
         self.assertEqual(response.status_code, 400)
+        self.redis_client.lrem.assert_not_called()
+
+    @patch("app.api.document_jobs.get_knowledge_base_for_user", return_value=None)
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_remove_other_users_document_returns_404(
+        self,
+        mock_get_by_id: MagicMock,
+        _mock_get_kb: MagicMock,
+    ):
+        mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
+
+        response = self.client.delete("/document-jobs/dead-letter/11")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "文档不存在")
         self.redis_client.lrem.assert_not_called()
 
     @patch("app.api.document_jobs.get_document_by_id", return_value=None)

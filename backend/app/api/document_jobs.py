@@ -262,14 +262,20 @@ async def remove_dead_letter_item(
     document_id: int,
     redis_client: Redis = Depends(get_redis_client),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ) -> dict:
     """
     清理幽灵死信项（DB 已无的 document_id）。
 
-    文档仍存在时应走 replay，避免误丢可重试任务。
+    文档仍存在时：
+    - 不属于当前用户 → 404，避免用 400 泄露「这个 id 的文档还在」
+    - 属于当前用户 → 400，提示走 replay，避免误丢可重试任务
+    文档已不存在时无法判断主人，只按死信里是否还有这个 id 处理。
     """
-    if get_document_by_id(db, document_id) is not None:
+    document = get_document_by_id(db, document_id)
+    if document is not None:
+        # 先确认主人，再告诉主人「还在，请重放」。顺序反了就会泄露存在性。
+        _require_owned_document(db, document, user.id)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="文档仍存在，请使用 replay 重放，或先删除文档后再清理死信",
