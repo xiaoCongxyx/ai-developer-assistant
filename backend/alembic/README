@@ -1,0 +1,25 @@
+# Alembic migrations（本项目）
+
+## 和 create_all 的分工
+
+- 本地/Compose 启动仍可用 `Base.metadata.create_all` 补「尚不存在」的表。
+- **改已有表结构**（加列、改索引等）走本目录 `versions/`，不要只改 Model 指望 create_all。
+
+## 常用命令（在 backend/ 下，venv 已激活）
+
+```bash
+alembic current                          # 当前库版本指针
+alembic history                          # 历史
+alembic revision --autogenerate -m "..." # 对照 Model 生成脚本（务必人工审）
+alembic upgrade head                     # 执行到最新
+alembic downgrade -1                     # 回退一步（慎用）
+```
+
+## 存量库基线
+
+已有 Postgres 与 Model 一致时：
+
+1. 生成空/基线 revision（`5023da0f9ead`，upgrade 可为 pass）
+2. `alembic stamp head` — 只写 `alembic_version`，不跑 CREATE
+
+之后改 Model → autogenerate → 审脚本 → `upgrade head`。

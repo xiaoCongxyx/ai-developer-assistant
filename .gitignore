@@ -1,21 +1,39 @@
 # Python
-backend/.venv/
-backend/__pycache__/
-backend/*.pyc
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/*.egg-info/
 
 # Node
 frontend/node_modules/
-
-# Build
 frontend/dist/
+frontend/dist-ssr/
+frontend/coverage/
+frontend/*.tsbuildinfo
+frontend/.eslintcache
 
-# Env
+# Env / secrets
 .env
 .env.*
+!.env.example
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploaded user files (keep directory via .gitkeep)
+backend/storage/documents/**
+!backend/storage/documents/.gitkeep
 
 # macOS
 .DS_Store
 
-# IDE
+# IDE / editor
 .vscode/
+.idea/
 .cursor/
