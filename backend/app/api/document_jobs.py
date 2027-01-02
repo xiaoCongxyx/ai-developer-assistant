@@ -234,24 +234,21 @@ async def replay_dead_letter_by_id(
 async def purge_missing_dead_letter(
     redis_client: Redis = Depends(get_redis_client),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     limit: int = Query(50, ge=1, le=200),
 ) -> dict:
     """
-    只清理 DB 已不存在的 id；仍存在的保留给 replay。
+    批量清理幽灵死信。
+
+    幽灵项在数据库中已无记录，无法确认属于哪个用户。
+    死信队列是全站共用的，普通用户不能删除无法证明属于自己的项。
+    因此这里只要求登录，不再改 Redis。
 
     路由必须在 /dead-letter/{document_id} 之前注册，避免被当成路径参数。
     """
-    ids = list_document_dead_letter_ids(redis_client, limit=limit)
-    existing = {d.id for d in list_documents_by_ids(db, ids)}
-    purged: list[dict] = []
-    for document_id in ids:
-        if document_id in existing:
-            continue
-        removed = remove_document_dead_letter(redis_client, document_id)
-        if removed:
-            purged.append({"document_id": document_id, "removed": removed})
-    return {"purged": purged, "purged_count": len(purged)}
+    # user / redis / db / limit 先留在签名里，避免前端改请求；本步故意不使用它们去删队列。
+    _ = (redis_client, db, user, limit)
+    return {"purged": [], "purged_count": 0}
 
 
 @router.delete(

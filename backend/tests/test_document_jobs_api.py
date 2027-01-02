@@ -192,15 +192,8 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    @patch("app.api.document_jobs.list_documents_by_ids")
-    def test_purge_missing_only_removes_ghosts(
-        self,
-        mock_list_docs: MagicMock,
-    ):
+    def test_purge_missing_does_not_remove_shared_ghosts(self):
         self.redis_client.lrange.return_value = ["9", "8"]
-        found = MagicMock()
-        found.id = 9
-        mock_list_docs.return_value = [found]
         self.redis_client.lrem.return_value = 1
 
         response = self.client.post(
@@ -208,15 +201,11 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual(body["purged_count"], 1)
         self.assertEqual(
-            body["purged"],
-            [{"document_id": 8, "removed": 1}],
+            response.json(),
+            {"purged": [], "purged_count": 0},
         )
-        # 只对幽灵 id=8 调用 LREM
-        self.redis_client.lrem.assert_called_once()
-        self.assertEqual(self.redis_client.lrem.call_args.args[2], "8")
+        self.redis_client.lrem.assert_not_called()
 
     @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.list_documents_by_ids")
