@@ -14,6 +14,7 @@ from app.core.job_queue import (
     enqueue_document_job,
     list_document_dead_letter_ids,
     list_document_worker_ids,
+    peek_document_dead_letter,
     remove_document_dead_letter,
     replay_document_dead_letter,
     touch_document_worker_heartbeat,
@@ -68,6 +69,21 @@ class TestDocumentJobQueue(unittest.TestCase):
         redis_client = MagicMock()
         redis_client.rpop.return_value = None
         self.assertIsNone(dequeue_document_dead_letter(redis_client))
+
+    def test_peek_dead_letter_uses_lindex_minus_one(self):
+        redis_client = MagicMock()
+        redis_client.lindex.return_value = "11"
+        self.assertEqual(peek_document_dead_letter(redis_client), 11)
+        redis_client.lindex.assert_called_once()
+        self.assertEqual(redis_client.lindex.call_args.args[1], -1)
+        redis_client.rpop.assert_not_called()
+
+    def test_peek_dead_letter_empty_returns_none(self):
+        redis_client = MagicMock()
+        redis_client.lindex.return_value = None
+        self.assertIsNone(peek_document_dead_letter(redis_client))
+        redis_client.lindex.assert_called_once()
+        self.assertEqual(redis_client.lindex.call_args.args[1], -1)
 
     def test_replay_dead_letter_moves_to_main_queue(self):
         redis_client = MagicMock()

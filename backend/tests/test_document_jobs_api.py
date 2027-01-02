@@ -37,6 +37,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         mock_retry: MagicMock,
         mock_get_kb: MagicMock,
     ):
+        self.redis_client.lindex.return_value = "11"
         self.redis_client.rpop.return_value = "11"
         mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
         mock_get_kb.return_value = MagicMock()
@@ -49,16 +50,19 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
             {"document_id": 11, "status": "replayed"},
         )
         mock_retry.assert_called_once()
+        self.redis_client.lindex.assert_called_once()
+        self.redis_client.rpop.assert_called_once()
         # 入主队列一次（不再把 id 写回死信）
         self.redis_client.lpush.assert_called_once()
 
     def test_replay_empty_returns_404(self):
-        self.redis_client.rpop.return_value = None
+        self.redis_client.lindex.return_value = None
 
         response = self.client.post("/document-jobs/dead-letter/replay")
 
         self.assertEqual(response.status_code, 404)
         self.assertIn("死信", response.json()["detail"])
+        self.redis_client.rpop.assert_not_called()
 
     @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.retry_document")
@@ -102,19 +106,55 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
 
     @patch("app.api.document_jobs.get_document_by_id", return_value=None)
-    def test_replay_missing_document_returns_to_dead(
+    def test_replay_missing_document_does_not_pop(
         self,
         _mock_get_by_id: MagicMock,
     ):
-        self.redis_client.rpop.return_value = "99"
+        self.redis_client.lindex.return_value = "99"
 
         response = self.client.post("/document-jobs/dead-letter/replay")
 
         self.assertEqual(response.status_code, 404)
         self.assertIn("文档不存在", response.json()["detail"])
-        # 塞回死信
+        # 幽灵队头不弹出、不塞回，避免旋转共享队列
+        self.redis_client.rpop.assert_not_called()
+        self.redis_client.lpush.assert_not_called()
+
+    @patch("app.api.document_jobs.get_knowledge_base_for_user", return_value=None)
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_other_users_head_does_not_pop(
+        self,
+        mock_get_by_id: MagicMock,
+        _mock_get_kb: MagicMock,
+    ):
+        self.redis_client.lindex.return_value = "11"
+        mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "文档不存在")
+        self.redis_client.rpop.assert_not_called()
+        self.redis_client.lpush.assert_not_called()
+
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
+    @patch("app.api.document_jobs.get_document_by_id")
+    def test_replay_head_changed_returns_409(
+        self,
+        mock_get_by_id: MagicMock,
+        mock_get_kb: MagicMock,
+    ):
+        self.redis_client.lindex.return_value = "11"
+        self.redis_client.rpop.return_value = "12"
+        mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
+        mock_get_kb.return_value = MagicMock()
+
+        response = self.client.post("/document-jobs/dead-letter/replay")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("队头已变化", response.json()["detail"])
         self.redis_client.lpush.assert_called_once()
-        self.assertEqual(self.redis_client.lpush.call_args.args[1], "99")
+        self.assertEqual(self.redis_client.lpush.call_args.args[1], "12")
 
     @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch(
@@ -128,6 +168,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         _mock_retry: MagicMock,
         mock_get_kb: MagicMock,
     ):
+        self.redis_client.lindex.return_value = "11"
         self.redis_client.rpop.return_value = "11"
         mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
         mock_get_kb.return_value = MagicMock()
@@ -289,6 +330,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         _mock_enqueue: MagicMock,
         mock_get_kb: MagicMock,
     ):
+        self.redis_client.lindex.return_value = "11"
         self.redis_client.rpop.return_value = "11"
         mock_get_by_id.return_value = MagicMock(id=11, knowledge_base_id=1)
         mock_get_kb.return_value = MagicMock()

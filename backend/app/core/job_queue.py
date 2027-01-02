@@ -75,6 +75,20 @@ def dequeue_document_dead_letter(redis_client: Redis) -> int | None:
     return int(raw)
 
 
+def peek_document_dead_letter(redis_client: Redis) -> int | None:
+    """
+    只读查看死信队头，不弹出。
+
+    与 RPOP 一样看右侧：LINDEX -1。空队列返回 None。
+    FIFO 重放要先确认队头属于当前用户，确认前不能 RPOP。
+    """
+    key = settings.DOCUMENT_JOB_DEAD_LETTER_KEY
+    raw = redis_client.lindex(key, -1)
+    if raw is None:
+        return None
+    return int(raw)
+
+
 def replay_document_dead_letter(redis_client: Redis) -> int | None:
     """
     从死信弹出一条并重新入主队列。

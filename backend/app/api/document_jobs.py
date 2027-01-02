@@ -13,6 +13,7 @@ from app.core.job_queue import (
     enqueue_document_job,
     list_document_dead_letter_ids,
     list_document_worker_ids,
+    peek_document_dead_letter,
     remove_document_dead_letter,
 )
 from app.models.user import User
@@ -127,11 +128,12 @@ async def replay_dead_letter_api(
     user: User = Depends(get_current_user),
 ) -> dict:
     """
-    从死信弹出一条：重置文档为 pending 后入主队列。
+    先看死信队头，确认文档存在且属于当前用户后再弹出。
 
-    文档不存在或状态不允许时，把 id 塞回死信并返回 4xx，避免静默丢任务。
+    幽灵项或别人的队头返回 404，不 RPOP、不 LPUSH，避免改共享队列顺序。
+    已弹出后若状态不允许或入主队列失败，再塞回死信，避免静默丢任务。
     """
-    document_id = dequeue_document_dead_letter(redis_client)
+    document_id = peek_document_dead_letter(redis_client)
     if document_id is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -140,17 +142,24 @@ async def replay_dead_letter_api(
 
     document = get_document_by_id(db, document_id)
     if document is None:
-        enqueue_document_dead_letter(redis_client, document_id)
+        # 幽灵项无法确认主人。不弹出、不塞回，避免改共享队列顺序。
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="文档不存在",
         )
 
-    try:
-        _require_owned_document(db, document, user.id)
-    except HTTPException:
-        enqueue_document_dead_letter(redis_client, document_id)
-        raise
+    # 别人的队头同样不弹出。主人请用按 id 重放处理自己的失败文档。
+    _require_owned_document(db, document, user.id)
+
+    popped_id = dequeue_document_dead_letter(redis_client)
+    if popped_id != document_id:
+        # 看和弹之间队头变了：若已经弹出，尽量塞回，避免丢任务。
+        if popped_id is not None:
+            enqueue_document_dead_letter(redis_client, popped_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="死信队头已变化，请重试",
+        )
 
     try:
         retry_document(db=db, document=document)
