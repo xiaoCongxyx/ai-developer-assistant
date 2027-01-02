@@ -38,6 +38,15 @@ def _owned_knowledge_base_ids(db: Session, user_id: int, knowledge_base_ids: set
     return owned
 
 
+def _require_owned_document(db: Session, document, user_id: int) -> None:
+    """文档所属知识库必须属于当前用户，否则按不存在处理。"""
+    if get_knowledge_base_for_user(db, document.knowledge_base_id, user_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="文档不存在",
+        )
+
+
 @router.get(
     "/stats",
     summary="查看主队列与死信积压",
@@ -115,7 +124,7 @@ async def get_dead_letter_stats(
 async def replay_dead_letter_api(
     redis_client: Redis = Depends(get_redis_client),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ) -> dict:
     """
     从死信弹出一条：重置文档为 pending 后入主队列。
@@ -136,6 +145,12 @@ async def replay_dead_letter_api(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="文档不存在",
         )
+
+    try:
+        _require_owned_document(db, document, user.id)
+    except HTTPException:
+        enqueue_document_dead_letter(redis_client, document_id)
+        raise
 
     try:
         retry_document(db=db, document=document)
