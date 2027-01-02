@@ -139,7 +139,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(self.redis_client.lpush.call_args.args[1], "11")
 
     @patch("app.api.document_jobs.get_document_by_id", return_value=None)
-    def test_remove_missing_document_from_dead(
+    def test_remove_missing_document_returns_404_without_delete(
         self,
         _mock_get_by_id: MagicMock,
     ):
@@ -147,9 +147,9 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
 
         response = self.client.delete("/document-jobs/dead-letter/99")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"document_id": 99, "removed": 1})
-        self.redis_client.lrem.assert_called_once()
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "文档不存在")
+        self.redis_client.lrem.assert_not_called()
 
     @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.get_document_by_id")
@@ -180,17 +180,6 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"], "文档不存在")
         self.redis_client.lrem.assert_not_called()
-
-    @patch("app.api.document_jobs.get_document_by_id", return_value=None)
-    def test_remove_not_in_dead_returns_404(
-        self,
-        _mock_get_by_id: MagicMock,
-    ):
-        self.redis_client.lrem.return_value = 0
-
-        response = self.client.delete("/document-jobs/dead-letter/99")
-
-        self.assertEqual(response.status_code, 404)
 
     def test_purge_missing_does_not_remove_shared_ghosts(self):
         self.redis_client.lrange.return_value = ["9", "8"]

@@ -262,25 +262,26 @@ async def remove_dead_letter_item(
     user: User = Depends(get_current_user),
 ) -> dict:
     """
-    清理幽灵死信项（DB 已无的 document_id）。
+    按文档 id 处理死信清理请求。
 
     文档仍存在时：
-    - 不属于当前用户 → 404，避免用 400 泄露「这个 id 的文档还在」
-    - 属于当前用户 → 400，提示走 replay，避免误丢可重试任务
-    文档已不存在时无法判断主人，只按死信里是否还有这个 id 处理。
+    - 不属于当前用户 → 404
+    - 属于当前用户 → 400，提示走 replay
+    文档已不存在时无法确认主人，普通用户不能删除共享队列里的幽灵项，同样返回 404。
     """
+    # 路由签名保留 Redis 依赖，避免前端或调用方改请求；本步故意不删共享死信。
+    _ = redis_client
     document = get_document_by_id(db, document_id)
-    if document is not None:
-        # 先确认主人，再告诉主人「还在，请重放」。顺序反了就会泄露存在性。
-        _require_owned_document(db, document, user.id)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="文档仍存在，请使用 replay 重放，或先删除文档后再清理死信",
-        )
-    removed = remove_document_dead_letter(redis_client, document_id)
-    if removed == 0:
+    if document is None:
+        # 幽灵项没有主人信息。与批量清理一样，不改共享死信队列。
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="死信中不存在该 document_id",
+            detail="文档不存在",
         )
-    return {"document_id": document_id, "removed": removed}
+
+    # 先确认主人，再告诉主人「还在，请重放」。顺序反了就会泄露存在性。
+    _require_owned_document(db, document, user.id)
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="文档仍存在，请使用 replay 重放，或先删除文档后再清理死信",
+    )
