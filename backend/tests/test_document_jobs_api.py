@@ -18,6 +18,7 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.redis_client = MagicMock()
         self.db = MagicMock()
         fake_user = MagicMock(spec=User)
+        fake_user.id = 3
 
         self.app.dependency_overrides[get_redis_client] = lambda: self.redis_client
         self.app.dependency_overrides[get_current_user] = lambda: fake_user
@@ -187,10 +188,12 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         self.redis_client.lrem.assert_called_once()
         self.assertEqual(self.redis_client.lrem.call_args.args[2], "8")
 
+    @patch("app.api.document_jobs.get_knowledge_base_for_user")
     @patch("app.api.document_jobs.list_documents_by_ids")
     def test_dead_letter_stats_with_items(
         self,
         mock_list_docs: MagicMock,
+        mock_get_kb: MagicMock,
     ):
         self.redis_client.llen.return_value = 2
         self.redis_client.lrange.return_value = ["9", "8"]
@@ -202,13 +205,14 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
         found.status = "failed"
         found.error_message = "boom"
         mock_list_docs.return_value = [found]
+        mock_get_kb.return_value = MagicMock()
 
         response = self.client.get("/document-jobs/dead-letter")
 
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertEqual(body["count"], 2)
-        self.assertEqual(body["document_ids"], [9, 8])
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["document_ids"], [9])
         self.assertEqual(
             body["items"],
             [
@@ -220,9 +224,11 @@ class TestDocumentJobsReplayApi(unittest.TestCase):
                     "error_message": "boom",
                     "missing": False,
                 },
-                {"document_id": 8, "missing": True},
             ],
         )
+        ghost_ids = [item["document_id"] for item in body["items"]]
+        self.assertNotIn(8, ghost_ids)
+        self.assertNotIn(8, body["document_ids"])
 
     def test_job_stats(self):
         # llen 会被调两次（pending + dead）；用 side_effect 区分

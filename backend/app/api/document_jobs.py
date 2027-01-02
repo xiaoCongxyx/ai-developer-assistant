@@ -21,11 +21,21 @@ from app.services.document import (
     list_documents_by_ids,
     retry_document,
 )
+from app.services.knowledge_base import get_knowledge_base_for_user
 
 router = APIRouter(
     prefix="/document-jobs",
     tags=["DocumentJobs"],
 )
+
+
+def _owned_knowledge_base_ids(db: Session, user_id: int, knowledge_base_ids: set[int]) -> set[int]:
+    """从一批知识库 id 里，只留下属于当前用户的。"""
+    owned: set[int] = set()
+    for knowledge_base_id in knowledge_base_ids:
+        if get_knowledge_base_for_user(db, knowledge_base_id, user_id) is not None:
+            owned.add(knowledge_base_id)
+    return owned
 
 
 @router.get(
@@ -58,22 +68,28 @@ async def get_document_job_stats(
 async def get_dead_letter_stats(
     redis_client: Redis = Depends(get_redis_client),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     limit: int = Query(50, ge=1, le=200),
 ) -> dict:
     """
-    只读：队列 id + 批量查库组装摘要，不弹出。
-
-    document_ids 保留兼容；items 含 name/status 等，幽灵 id 标 missing。
+    只读：返回当前用户自己知识库下的死信摘要，不弹出。
+    文档已不存在的幽灵 id 不返回，因为无法判断主人。
     """
     ids = list_document_dead_letter_ids(redis_client, limit=limit)
     docs = {d.id: d for d in list_documents_by_ids(db, ids)}
+    owned_ids = _owned_knowledge_base_ids(
+        db,
+        user.id,
+        {doc.knowledge_base_id for doc in docs.values()},
+    )
+
     items: list[dict] = []
+    visible_ids: list[int] = []
     for document_id in ids:
         doc = docs.get(document_id)
-        if doc is None:
-            items.append({"document_id": document_id, "missing": True})
+        if doc is None or doc.knowledge_base_id not in owned_ids:
             continue
+        visible_ids.append(document_id)
         error = doc.error_message or ""
         items.append(
             {
@@ -86,8 +102,8 @@ async def get_dead_letter_stats(
             }
         )
     return {
-        "count": count_document_dead_letter(redis_client),
-        "document_ids": ids,
+        "count": len(visible_ids),
+        "document_ids": visible_ids,
         "items": items,
     }
 
